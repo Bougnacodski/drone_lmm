@@ -140,7 +140,7 @@ const INSTRUMENT_SPECS: Record<InstrumentId, readonly CommandSpec[]> = {
     {
       name: 'send_message',
       description:
-        'Radio: send a message to the pilot of the other drone, who reads it on its next turn. Free, but it takes your turn.',
+        'Radio: send a message to the pilot of the other drone, who reads it on its next turn. Free, and it does not cost your turn: you give another command right after your first message of the turn.',
       parameters: {
         text: {
           type: 'string',

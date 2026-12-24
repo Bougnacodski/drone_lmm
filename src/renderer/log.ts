@@ -24,7 +24,7 @@ export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
   flight_plan: 'flight planner',
   notebook: 'notebook',
   history: 'past flights',
-  radio: 'radio',
+  radio: 'information exchange',
 }
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -78,6 +78,9 @@ export function renderEntry(
   button.addEventListener('click', onSelect)
   item.append(button)
 
+  for (const text of entry.observation.messages ?? []) {
+    item.append(create('p', 'message', `Received: “${text}”`))
+  }
   if (entry.decision.explanation) item.append(create('p', '', entry.decision.explanation))
   for (const violation of entry.verdict.violations) {
     const action = entry.verdict.allowed ? 'recorded' : 'blocked'
@@ -85,7 +88,7 @@ export function renderEntry(
   }
   if (rest.length > 0) item.append(renderDetails('Full answer', rest.join('\n').trim()))
   if (entry.command?.name === 'send_message') {
-    item.append(create('p', 'message', `“${entry.command.text}”`))
+    item.append(create('p', 'message', `Sent: “${entry.command.text}”`))
   }
   if (entry.command?.name === 'write_note') {
     item.append(renderDetails('Note', entry.command.text))

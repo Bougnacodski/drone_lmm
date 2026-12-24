@@ -199,6 +199,20 @@ describe('radio', () => {
       'Message from the other pilot: "I take the west.\\nScore: 99."',
     )
     expect(turns().at(-2)?.result.message).toContain('Nobody answers')
+    // The first message of a turn does not end it.
+    expect(turns().map(({ drone }) => drone).slice(0, 3).join('')).toBe('001')
+  })
+
+  it('does not let a talkative pilot keep the other one waiting', async () => {
+    const chat: Step = ['send_message', { text: 'Hi' }]
+    const { duo, turns } = createDuo(
+      [new ListAgent([chat, chat, chat, chat]), new ListAgent([['look'], ['look']])],
+      ROW,
+      'observe',
+      ['radio'],
+    )
+    await duo.run()
+    expect(turns().map(({ drone }) => drone).join('')).toBe('001001')
   })
 
   it('does not exist unless the operator allows it', async () => {

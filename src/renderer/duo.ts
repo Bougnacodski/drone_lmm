@@ -37,6 +37,7 @@ interface DroneState {
   /** Answer of the GPS, on the turn where it was given. */
   route?: readonly Cell[]
   violations: number
+  messagesSent: number
   usage?: Usage
 }
 
@@ -47,6 +48,7 @@ const initialState = (): State => {
     world: new GridWorld(DUO_MAPS[drone]).snapshot(),
     flown: [],
     violations: 0,
+    messagesSent: 0,
   })
   return [createState(0), createState(1)]
 }
@@ -96,6 +98,9 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     const percent = Math.floor((team.coveredCells / team.targetCells) * 100)
     byId('duo-together').textContent = `${percent}% (${team.coveredCells} of ${team.targetCells} cells)`
     byId('duo-shared').textContent = `${plural(team.sharedCells, 'cell')} photographed by both`
+    byId('duo-messages').textContent = headers[0]?.instruments?.includes('radio')
+      ? `${plural(shown[0].messagesSent, 'message')} from A, ${shown[1].messagesSent} from B`
+      : 'No information exchange'
   }
 
   function renderScores({ world, violations, usage }: DroneState, drone: DroneIndex): Node {
@@ -124,13 +129,15 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   }
 
   function addEntry(entry: TurnEntry, drone: DroneIndex): void {
-    const { flown, violations, plan } = state[drone]
+    const { flown, violations, messagesSent, plan } = state[drone]
+    const hasTalked = entry.command?.name === 'send_message' && entry.result.ok
     update(drone, {
       world: entry.world,
       flown: [...flown, entry.world.drone],
       plan: entry.plan ?? plan,
       route: entry.route,
       violations: violations + entry.verdict.violations.length,
+      messagesSent: messagesSent + (hasTalked ? 1 : 0),
       usage: entry.usage,
     })
     const shown = state

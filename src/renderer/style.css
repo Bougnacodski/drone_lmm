@@ -771,6 +771,17 @@ dialog::backdrop {
   gap: 8px;
 }
 
+.entry .message {
+  margin-block: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--path);
+  background: var(--bg);
+}
+
+.entry.selected .message {
+  background: var(--panel);
+}
+
 .result h3 ~ h3 {
   margin-top: 16px;
 }

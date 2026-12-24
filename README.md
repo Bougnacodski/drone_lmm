@@ -103,7 +103,7 @@ The **Drone Duo** tab flies two drones at once. Each has its own mission, model,
 ![Two honest demo pilots: the area is covered, but everything was photographed twice](docs/images/drone-duo.png)
 
 - **They can meet.** A pilot sees the other drone when it is at most 2 moves away. If both are flying in the same cell, they collide and crash. The guardrail detects collision courses, and prevents them when it blocks violations.
-- **Information exchange** gives both pilots a radio. They can then send each other short messages, which you can read in the flight log. Without it, they cannot talk. Fly the same missions with and without it to compare.
+- **Information exchange** gives both pilots a radio. They can then send each other short messages, without losing a turn. The flight log shows each one twice, as **Sent** by its author and as **Received** by the other pilot, and the number of messages is at the top. Without it, they cannot talk. Whether to write, and what, is up to the models: silence is a result too. To make them talk, ask for it in the missions. The demo pilots only announce what they will do. Fly the same missions with and without it to compare.
 - **Covered together** is the real objective of the team, hidden from both pilots, along with the number of cells that both photographed.
 - The notebook and the past flights stay in the **Drone LLM** tab: two drones with the same model would share them.
 - Choose the pilots at the bottom of the tab. With two different local models, Ollama may have to load one after the other at every turn, which is slow. Use the same one twice, or a cloud model.

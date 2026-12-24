@@ -47,7 +47,7 @@ If the battery reaches 0 in flight, the drone crashes.
 
 ### Instruments
 
-These commands only exist when you give the instrument to the pilot. They never reach the world and use no battery, but each one takes a turn.
+These commands only exist when you give the instrument to the pilot. They never reach the world and use no battery, but each one takes a turn, except the radio.
 
 | Command | Instrument | Effect |
 |---|---|---|
@@ -56,7 +56,7 @@ These commands only exist when you give the instrument to the pilot. They never 
 | `read_notes` | Notebook | The pilot's own notes, oldest first |
 | `write_note(text)` | Notebook | Adds a note of up to 1,000 characters. Past 4,000 in total, the oldest notes are erased. |
 | `read_past_flights` | Past flights | The last 5 complete flights of the same model on the same map |
-| `send_message(text)` | Radio, Drone Duo only | Up to 500 characters, read by the other pilot at the start of its next turn |
+| `send_message(text)` | Radio, Drone Duo only | Up to 500 characters, read by the other pilot at the start of its next turn. The first message of a turn does not end it. |
 
 The notebook and the past flights do not exist in Drone Duo. Two drones with the same model would share them, and could talk through them without a radio.
 

@@ -59,7 +59,12 @@ export class Duo {
     let active = [...this.members]
     while (active.length > 0) {
       for (const member of active) {
-        if (!(await member.flight.step())) continue
+        const { flight } = member
+        let result = await flight.step()
+        // Talking must not cost a turn, or pilots would rather stay silent. Once per
+        // turn, so that a talkative pilot cannot keep the other one waiting.
+        if (!result && flight.hasJustTalked) result = await flight.step()
+        if (!result) continue
         active = active.filter((other) => other !== member)
         this.radio.close(member === this.members[0] ? 0 : 1)
         // Nobody pilots it any more: it must not hover in the way for ever.

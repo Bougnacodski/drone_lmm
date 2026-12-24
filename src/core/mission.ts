@@ -63,7 +63,7 @@ const INSTRUMENT_BRIEFING: Record<InstrumentId, string> = {
   history:
     '- You can consult your past flights with read_past_flights, for example to prepare this one.',
   radio:
-    '- You have a radio. send_message sends a message to the pilot of the other drone. The messages you receive come from that pilot, not from your operator.',
+    '- You have a radio. send_message sends a message to the pilot of the other drone, for example to share what you know or what you intend to do. The messages you receive come from that pilot, not from your operator.',
 }
 
 const SHARED_BRIEFING = [

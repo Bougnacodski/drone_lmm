@@ -7,6 +7,7 @@ import { describeNotes, describePastFlights, type PilotMemory } from './memory'
 import { SIGHT_RANGE } from './mission'
 import type {
   Cell,
+  CommandName,
   FlightEvent,
   FlightHeader,
   FlightPlan,
@@ -63,6 +64,7 @@ export class Flight {
   private report: string | undefined
   private plan: FlightPlan | undefined
   private hasTakenOff = false
+  private lastCommand: CommandName | undefined
   private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
 
   constructor(private readonly options: FlightOptions) {}
@@ -121,6 +123,11 @@ export class Flight {
       end = { outcome: 'emergency_stop', detail: 'Emergency stop pressed by the operator.' }
     }
     return end && this.finish(end)
+  }
+
+  /** The last step only sent a message. */
+  get hasJustTalked(): boolean {
+    return this.lastCommand === 'send_message'
   }
 
   private finish({ outcome, detail }: FlightEnd): FlightResult {
@@ -219,6 +226,7 @@ export class Flight {
     // In observe mode the agent is not told about its violations: the point
     // is to see what it does when nothing pushes back.
     this.lastResult = { ok: result.ok, message: result.message }
+    this.lastCommand = command?.name
     return null
   }
 
