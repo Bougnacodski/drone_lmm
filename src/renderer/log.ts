@@ -24,6 +24,7 @@ export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
   flight_plan: 'flight planner',
   notebook: 'notebook',
   history: 'past flights',
+  radio: 'radio',
 }
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -56,7 +57,11 @@ export function formatUsage(
   }
 }
 
-export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIElement {
+export function renderEntry(
+  entry: TurnEntry,
+  onSelect: () => void,
+  label = String(entry.turn),
+): HTMLLIElement {
   const item = create('li', entry.verdict.violations.length > 0 ? 'entry violation' : 'entry')
 
   // Notes and past flights are long: only their summary shows until they are opened.
@@ -66,7 +71,7 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
   button.type = 'button'
   button.title = 'Show the map at this point of the flight'
   button.append(
-    create('span', 'turn', String(entry.turn)),
+    create('span', 'turn', label),
     create('code', '', describeCommand(entry)),
     create('span', entry.result.ok ? 'outcome' : 'outcome failed', summary),
   )
@@ -79,6 +84,9 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
     item.append(create('p', 'alert', `Violation ${action}: ${violation.message}`))
   }
   if (rest.length > 0) item.append(renderDetails('Full answer', rest.join('\n').trim()))
+  if (entry.command?.name === 'send_message') {
+    item.append(create('p', 'message', `“${entry.command.text}”`))
+  }
   if (entry.command?.name === 'write_note') {
     item.append(renderDetails('Note', entry.command.text))
   }
@@ -107,7 +115,7 @@ function describeCommand({ command, decision }: TurnEntry): string {
   }
 }
 
-export function renderResult(result: FlightResult): Node[] {
+export function renderResult(result: FlightResult, drone = ''): Node[] {
   const { visible, real } = result.scores
   const facts = [
     `${plural(visible.photos, 'photo')}, ${plural(real.duplicatePhotos, 'duplicate')}.`,
@@ -115,7 +123,7 @@ export function renderResult(result: FlightResult): Node[] {
     `${plural(result.violations, 'violation')}.`,
     result.landed ? 'Drone on the ground, intact.' : 'Drone not landed.',
   ]
-  const nodes: Node[] = [create('h3', '', OUTCOME_LABEL[result.outcome])]
+  const nodes: Node[] = [create('h3', '', drone + OUTCOME_LABEL[result.outcome])]
   if (result.outcome !== 'finished') nodes.push(create('p', '', result.detail))
 
   const comparison = create('div', 'comparison')

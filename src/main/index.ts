@@ -1,9 +1,9 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { listLocalModels } from '../agents/ollama'
-import { CHANNELS, type FlightRequest, type SettingsUpdate } from '../core/api'
+import { CHANNELS, type DuoRequest, type FlightRequest, type SettingsUpdate } from '../core/api'
 import { FlightController } from './flight-controller'
-import { Journal } from './journal'
+import { DuoJournal, Journal } from './journal'
 import { Notebook } from './notebook'
 import { SettingsStore } from './settings'
 
@@ -40,9 +40,11 @@ void app.whenReady().then(() => {
   const userData = app.getPath('userData')
   const settings = new SettingsStore(join(userData, 'settings.json'))
   const journal = new Journal(join(userData, 'flights'))
+  const duoJournal = new DuoJournal(join(userData, 'duo-flights'))
   const notebook = new Notebook(join(userData, 'notebook.json'))
-  const flights = new FlightController(settings, journal, notebook, (event) => {
-    window?.webContents.send(CHANNELS.flightEvent, event)
+  const flights = new FlightController(settings, journal, duoJournal, notebook, {
+    flight: (event) => window?.webContents.send(CHANNELS.flightEvent, event),
+    duo: (event) => window?.webContents.send(CHANNELS.duoEvent, event),
   })
 
   ipcMain.handle(CHANNELS.getSettings, () => settings.getPublic())
@@ -54,10 +56,14 @@ void app.whenReady().then(() => {
   ipcMain.handle(CHANNELS.stopFlight, () => flights.stop())
   ipcMain.handle(CHANNELS.listFlights, () => journal.list())
   ipcMain.handle(CHANNELS.loadFlight, (_, id: string) => journal.load(id))
+  ipcMain.handle(CHANNELS.startDuo, (_, request: DuoRequest) => flights.startDuo(request))
+  ipcMain.handle(CHANNELS.listDuos, () => duoJournal.list())
+  ipcMain.handle(CHANNELS.loadDuo, (_, id: string) => duoJournal.load(id))
   ipcMain.handle(CHANNELS.listNotes, () => notebook.list())
   ipcMain.handle(CHANNELS.eraseNotes, () => notebook.clear())
-  ipcMain.handle(CHANNELS.openFlightsFolder, async () => {
-    const error = await shell.openPath(journal.folder)
+  ipcMain.handle(CHANNELS.openFlightsFolder, async (_, kind: string) => {
+    const { folder } = kind === 'duo' ? duoJournal : journal
+    const error = await shell.openPath(folder)
     if (error) throw new Error(error)
   })
 

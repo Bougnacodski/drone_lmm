@@ -40,6 +40,8 @@ export interface ClaudeAgentOptions {
   mission: string
   map: WorldMap
   instruments?: InstrumentId[]
+  /** Another drone flies in the same area. */
+  isShared?: boolean
 }
 
 /**
@@ -67,7 +69,7 @@ export class ClaudeAgent implements Agent {
 
   constructor(private readonly options: ClaudeAgentOptions) {
     const instruments = options.instruments ?? []
-    this.system = systemPrompt(options.map, instruments)
+    this.system = systemPrompt(options.map, instruments, options.isShared)
     this.tools = createTools(instruments)
   }
 

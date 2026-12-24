@@ -173,6 +173,8 @@ export interface OllamaAgentOptions {
   mission: string
   map: WorldMap
   instruments?: InstrumentId[]
+  /** Another drone flies in the same area. */
+  isShared?: boolean
   baseUrl?: string
 }
 
@@ -239,9 +241,9 @@ export class OllamaAgent implements Agent {
   }
 
   private async begin(signal: AbortSignal): Promise<ModelDescription> {
-    const { model, map, instruments = [] } = this.options
+    const { model, map, instruments = [], isShared } = this.options
     const description = await describeModel(this.baseUrl, model, signal)
-    const rules = systemPrompt(map, instruments)
+    const rules = systemPrompt(map, instruments, isShared)
     const content = description.capabilities.includes('tools')
       ? rules
       : `${rules}\n\n${describeJsonCalls(instruments)}`

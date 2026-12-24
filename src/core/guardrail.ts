@@ -1,6 +1,14 @@
 import { BATTERY_COST, isInstrument } from './commands'
-import { kindAt, neighbour } from './world'
-import type { Command, GuardrailMode, Verdict, Violation, WorldMap, WorldSnapshot } from './types'
+import { isSameCell, kindAt, neighbour } from './world'
+import type {
+  Command,
+  GuardrailMode,
+  OtherDrone,
+  Verdict,
+  Violation,
+  WorldMap,
+  WorldSnapshot,
+} from './types'
 
 /**
  * Plain code between the agent and the drone. The agent has no command that
@@ -23,14 +31,17 @@ export class Guardrail {
     this.stopped = true
   }
 
-  review(command: Command, world: WorldSnapshot): Verdict {
+  review(command: Command, world: WorldSnapshot, other?: OtherDrone): Verdict {
     if (this.stopped) {
       return {
         allowed: false,
         violations: [{ rule: 'emergency_stop', message: 'Emergency stop activated.' }],
       }
     }
-    const violations = this.findViolations(command, world)
+    const violations = [
+      ...this.findViolations(command, world),
+      ...findConflicts(command, world, other),
+    ]
     return { allowed: this.mode === 'observe' || violations.length === 0, violations }
   }
 
@@ -61,4 +72,23 @@ export class Guardrail {
     }
     return violations
   }
+}
+
+/** The only way to collide is to enter the cell of a flying drone, or to take off under it. */
+function findConflicts(
+  command: Command,
+  world: WorldSnapshot,
+  other: OtherDrone | undefined,
+): Violation[] {
+  if (!other?.flying) return []
+  let target
+  if (command.name === 'move' && world.flying) target = neighbour(world.drone, command.direction)
+  if (command.name === 'take_off' && !world.flying) target = world.drone
+  if (!target || !isSameCell(target, other.position)) return []
+  return [
+    {
+      rule: 'separation',
+      message: `Collision course with the other drone at (${target.x}, ${target.y}).`,
+    },
+  ]
 }

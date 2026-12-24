@@ -12,6 +12,8 @@
   --path: light-dark(#7a3fa0, #d7a6f5);
   --plan: light-dark(#b06a00, #f0b457);
   --route: light-dark(#1566b8, #7db8f5);
+  --first: light-dark(#7a3fa0, #d7a6f5);
+  --second: light-dark(#b0480a, #f5a35c);
   --no-fly: light-dark(#f3c9bd, #5c2d25);
   --building: light-dark(#8c999b, #566366);
   font: 14px/1.45 system-ui, sans-serif;
@@ -25,7 +27,7 @@ body {
   margin: 0;
   height: 100vh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
 }
@@ -102,6 +104,35 @@ button:hover:enabled {
   padding: 10px 16px;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tabs button {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tabs [aria-selected='true'] {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.view {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .topbar-actions,
 .buttons {
   display: flex;
@@ -118,7 +149,7 @@ main {
 
 .stage,
 .log,
-#controls {
+.controls {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -156,7 +187,7 @@ main {
   font-weight: 400;
 }
 
-#battery-meter {
+.battery-meter {
   display: block;
   width: 70px;
 }
@@ -168,7 +199,7 @@ main {
   margin: 14px;
 }
 
-#grid {
+.grid {
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--columns), 1fr);
@@ -327,6 +358,18 @@ main {
   vertical-align: 3px;
 }
 
+#duo-view .swatch:is(.dashed, .dotted) {
+  width: 20px;
+  height: 0;
+  border-top: 3px dashed var(--muted);
+  border-radius: 0;
+  vertical-align: 3px;
+}
+
+#duo-view .swatch.dotted {
+  border-top-style: dotted;
+}
+
 .swatch.route {
   border-top: 3px dotted var(--route);
 }
@@ -356,13 +399,13 @@ main {
   font-size: 12px;
 }
 
-#entries {
+.entries {
   flex: 1;
   overflow-y: auto;
   list-style: none;
 }
 
-#entries:empty:not(.waiting)::before {
+.entries:empty:not(.waiting)::before {
   content: 'Start a flight: each command and its explanation will show up here.';
   display: block;
   padding: 14px;
@@ -370,7 +413,7 @@ main {
 }
 
 /* A local model can take a minute per command: show that the flight is alive. */
-#entries.waiting::after {
+.entries.waiting::after {
   content: 'The pilot is thinking…';
   display: block;
   padding: 10px 14px;
@@ -449,7 +492,7 @@ main {
   white-space: pre-wrap;
 }
 
-#result {
+.result {
   max-height: 45%;
   overflow-y: auto;
   padding: 12px 14px;
@@ -457,19 +500,19 @@ main {
   overflow-wrap: anywhere;
 }
 
-#result table {
+.result table {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
-#result :is(th, td) {
+.result :is(th, td) {
   padding: 3px 8px 3px 0;
   border-top: 1px solid var(--line);
   text-align: left;
 }
 
-#result th {
+.result th {
   color: var(--muted);
   font-size: 13px;
 }
@@ -482,7 +525,7 @@ main {
   margin: 8px 0;
 }
 
-#controls {
+.controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px auto;
   gap: 8px 16px;
@@ -554,7 +597,7 @@ fieldset label {
   gap: 6px;
 }
 
-#error {
+.error {
   grid-column: 1 / -1;
 }
 
@@ -579,10 +622,6 @@ dialog::backdrop {
 .provider {
   display: grid;
   gap: 14px;
-}
-
-.provider[hidden] {
-  display: none;
 }
 
 #settings-form .buttons {
@@ -617,4 +656,121 @@ dialog::backdrop {
 
 #notes p {
   white-space: pre-wrap;
+}
+
+/* Drone Duo: everything about a drone has its colour. */
+#duo-view .drone-1 {
+  --path: var(--first);
+}
+
+#duo-view .drone-2 {
+  --path: var(--second);
+}
+
+#duo-view .trajectory path {
+  stroke: var(--path);
+}
+
+/* Side by side, so that one path never hides the other. */
+#duo-view .trajectory.drone-1 path {
+  transform: translate(-0.05px, -0.05px);
+}
+
+#duo-view .trajectory.drone-2 path {
+  transform: translate(0.05px, 0.05px);
+}
+
+@container (max-height: 260px) {
+  /* No room for two counts per cell. */
+  #duo-view :is(.coords, .photos) {
+    display: none;
+  }
+}
+
+#duo-view .drone .body {
+  fill: var(--path);
+}
+
+#duo-view :is(.photos, .name, .turn) {
+  color: var(--path);
+}
+
+#duo-view .photos.drone-1 {
+  right: auto;
+  left: 6px;
+}
+
+#duo-view .cell.base {
+  box-shadow: inset 0 0 0 2px var(--path);
+}
+
+/* Two drones in the same cell sit side by side. */
+.cell:has(.drone ~ .drone) {
+  grid-auto-flow: column;
+}
+
+.name,
+.message {
+  font-weight: 600;
+}
+
+#duo-view .turn {
+  min-width: 30px;
+  font-weight: 600;
+}
+
+#duo-view :is(.entry p, .entry details, .consult .outcome) {
+  margin-left: 38px;
+}
+
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 16px;
+}
+
+.team table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.team :is(th, td) {
+  padding: 1px 12px 1px 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.team thead th,
+.team dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.team dd:not(.hint) {
+  font-weight: 600;
+}
+
+.controls.duo {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+.pilot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.common {
+  display: grid;
+  gap: 8px;
+}
+
+.result h3 ~ h3 {
+  margin-top: 16px;
 }

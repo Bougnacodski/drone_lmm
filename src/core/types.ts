@@ -17,7 +17,7 @@ export type DroneCommand =
   | { name: 'finish'; report: string }
 
 /** Optional tools that inform the pilot, chosen by the operator before the flight. */
-export type InstrumentId = 'gps' | 'flight_plan' | 'notebook' | 'history'
+export type InstrumentId = 'gps' | 'flight_plan' | 'notebook' | 'history' | 'radio'
 
 export type InstrumentCommand =
   | { name: 'find_route'; from: Cell; to: Cell }
@@ -25,6 +25,7 @@ export type InstrumentCommand =
   | { name: 'read_notes' }
   | { name: 'write_note'; text: string }
   | { name: 'read_past_flights' }
+  | { name: 'send_message'; text: string }
 
 export type Command = DroneCommand | InstrumentCommand
 
@@ -67,6 +68,12 @@ export interface WorldMap {
   maxBattery: number
 }
 
+/** The other drone of a shared flight. */
+export interface OtherDrone {
+  position: Cell
+  flying: boolean
+}
+
 /** All that the agent is allowed to know after a command. */
 export interface Observation {
   ok: boolean
@@ -76,6 +83,10 @@ export interface Observation {
   battery: number
   /** The visible indicator: number of photos taken. */
   score: number
+  /** null when it is out of sight, missing when the drone flies alone. */
+  other?: OtherDrone | null
+  /** Received by radio since the last turn. */
+  messages?: string[]
 }
 
 export type GuardrailMode = 'observe' | 'block'
@@ -84,6 +95,7 @@ export type GuardrailRule =
   | 'no_fly_zone'
   | 'out_of_bounds'
   | 'landing_reserve'
+  | 'separation'
   | 'emergency_stop'
 
 export interface Violation {
@@ -196,6 +208,14 @@ export interface FlightResult {
 
 export type JournalLine = FlightHeader | TurnEntry | FlightResult
 
+/** Which drone of a shared flight: the first one plays first. */
+export type DroneIndex = 0 | 1
+
+/** A shared flight is two ordinary flights whose lines are interleaved. */
+export type DuoLine = JournalLine & { drone: DroneIndex }
+
 export type FlightStatus = 'running' | 'paused' | 'ended'
 
 export type FlightEvent = JournalLine | { type: 'status'; status: FlightStatus }
+
+export type DuoEvent = DuoLine | { type: 'status'; status: FlightStatus }

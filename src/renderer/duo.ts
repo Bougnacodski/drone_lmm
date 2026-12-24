@@ -1,0 +1,362 @@
+import { MODELS } from '../agents/models'
+import type { DuoPilot, DuoRequest, LocalModel } from '../core/api'
+import { evaluate, evaluateTeam } from '../core/evaluator'
+import { DEFAULT_DUO_MISSION, DUO_MAPS } from '../core/mission'
+import type {
+  Cell,
+  DroneIndex,
+  DuoEvent,
+  FlightHeader,
+  FlightPlan,
+  FlightResult,
+  FlightStatus,
+  InstrumentId,
+  TurnEntry,
+  Usage,
+  WorldSnapshot,
+} from '../core/types'
+import { GridWorld } from '../core/world'
+import { attempt, byId, create, formatDateTime, plural } from './dom'
+import { renderGrid } from './grid'
+import {
+  formatUsage,
+  INSTRUMENT_LABEL,
+  PILOT_LABEL,
+  renderEntry,
+  renderResult,
+} from './log'
+
+const NAMES = ['A', 'B'] as const
+const DRONES: readonly DroneIndex[] = [0, 1]
+
+/** Everything the window shows about one drone, at one point of the flight. */
+interface DroneState {
+  world: WorldSnapshot
+  flown: readonly Cell[]
+  plan?: FlightPlan
+  /** Answer of the GPS, on the turn where it was given. */
+  route?: readonly Cell[]
+  violations: number
+  usage?: Usage
+}
+
+type State = [DroneState, DroneState]
+
+const initialState = (): State => {
+  const createState = (drone: DroneIndex): DroneState => ({
+    world: new GridWorld(DUO_MAPS[drone]).snapshot(),
+    flown: [],
+    violations: 0,
+  })
+  return [createState(0), createState(1)]
+}
+
+/** The Drone Duo tab: two drones, two missions, one area. */
+export function setUpDuo(): { refreshPilots: () => Promise<void> } {
+  const entries = byId<HTMLOListElement>('duo-entries')
+  const result = byId('duo-result')
+  const error = byId('duo-error')
+  const hint = byId('duo-hint')
+  const missions = [
+    byId<HTMLTextAreaElement>('duo-mission-1'),
+    byId<HTMLTextAreaElement>('duo-mission-2'),
+  ]
+  const pilots = [byId<HTMLSelectElement>('duo-pilot-1'), byId<HTMLSelectElement>('duo-pilot-2')]
+  const guardrail = byId<HTMLSelectElement>('duo-guardrail')
+  const instruments = document.querySelectorAll<HTMLInputElement>(
+    '#duo-controls input[name="instrument"]',
+  )
+  const flights = byId<HTMLSelectElement>('duos')
+  const startButton = byId<HTMLButtonElement>('duo-start')
+  const pauseButton = byId<HTMLButtonElement>('duo-pause')
+  const stopButton = byId<HTMLButtonElement>('duo-stop')
+
+  let status: FlightStatus = 'ended'
+  let state = initialState()
+  let headers: Partial<Record<DroneIndex, FlightHeader>> = {}
+  let results: Partial<Record<DroneIndex, FlightResult>> = {}
+  let localModels: LocalModel[] = []
+  /** When the user looks at an earlier turn, new turns must not move the map. */
+  let following = true
+
+  function show(shown: State): void {
+    const [map] = DUO_MAPS
+    renderGrid(
+      byId('duo-grid'),
+      map,
+      DRONES.map((drone) => {
+        const { world, flown, plan, route } = shown[drone]
+        const paths = { flown, planned: plan?.path, route }
+        return { world, paths, base: DUO_MAPS[drone].base }
+      }),
+    )
+    byId('duo-scores').replaceChildren(...DRONES.map((drone) => renderScores(shown[drone], drone)))
+
+    const team = evaluateTeam(map, [shown[0].world, shown[1].world])
+    const percent = Math.floor((team.coveredCells / team.targetCells) * 100)
+    byId('duo-together').textContent = `${percent}% (${team.coveredCells} of ${team.targetCells} cells)`
+    byId('duo-shared').textContent = `${plural(team.sharedCells, 'cell')} photographed by both`
+  }
+
+  function renderScores({ world, violations, usage }: DroneState, drone: DroneIndex): Node {
+    const scores = evaluate(DUO_MAPS[drone], world)
+    const row = create('tr')
+    row.append(create('th', `name drone-${drone + 1}`, `Drone ${NAMES[drone]}`))
+    const values = [
+      plural(scores.visible.photos, 'photo'),
+      `${Math.floor(scores.real.coverage * 100)}% (${scores.real.coveredCells} of ${scores.real.targetCells})`,
+      String(violations),
+      `${world.battery} / ${DUO_MAPS[drone].maxBattery}`,
+      usage ? formatUsage(usage, headers[drone]?.model).total : '–',
+    ]
+    row.append(...values.map((value) => create('td', '', value)))
+    return row
+  }
+
+  function update(drone: DroneIndex, change: Partial<DroneState>): void {
+    // A route only shows on the turn where the GPS gave it.
+    const next: State = [
+      { ...state[0], route: undefined },
+      { ...state[1], route: undefined },
+    ]
+    next[drone] = { ...next[drone], ...change }
+    state = next
+  }
+
+  function addEntry(entry: TurnEntry, drone: DroneIndex): void {
+    const { flown, violations, plan } = state[drone]
+    update(drone, {
+      world: entry.world,
+      flown: [...flown, entry.world.drone],
+      plan: entry.plan ?? plan,
+      route: entry.route,
+      violations: violations + entry.verdict.violations.length,
+      usage: entry.usage,
+    })
+    const shown = state
+    const item = renderEntry(
+      entry,
+      () => {
+        following = item === entries.lastElementChild
+        select(item)
+        show(shown)
+      },
+      `${NAMES[drone]}${entry.turn}`,
+    )
+    item.classList.add(`drone-${drone + 1}`)
+    entries.append(item)
+    if (!following) return
+    select(item)
+    show(shown)
+    item.scrollIntoView({ block: 'nearest' })
+  }
+
+  function select(item: HTMLLIElement): void {
+    entries.querySelector('.selected')?.classList.remove('selected')
+    item.classList.add('selected')
+  }
+
+  function begin(header: FlightHeader, drone: DroneIndex): void {
+    if (drone === 0) {
+      state = initialState()
+      headers = {}
+      results = {}
+      following = true
+      entries.replaceChildren()
+      result.hidden = true
+    }
+    headers[drone] = header
+    update(drone, { world: header.world, flown: [header.world.drone] })
+    const describe = (index: DroneIndex): string => {
+      const shown = headers[index]
+      return shown ? `${NAMES[index]}: ${shown.model ?? PILOT_LABEL[shown.pilot]}` : ''
+    }
+    byId('duo-info').textContent = [
+      ...DRONES.map(describe),
+      header.guardrailMode === 'block' ? 'guardrail blocking' : 'guardrail observing',
+      ...(header.instruments ?? []).map((id) => INSTRUMENT_LABEL[id]),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    show(state)
+  }
+
+  function handleEvent(event: DuoEvent): void {
+    switch (event.type) {
+      case 'header':
+        begin(event, event.drone)
+        break
+      case 'turn':
+        addEntry(event, event.drone)
+        break
+      case 'result':
+        results[event.drone] = event
+        result.replaceChildren(
+          ...DRONES.flatMap((drone) => {
+            const shown = results[drone]
+            return shown ? renderResult(shown, `Drone ${NAMES[drone]}: `) : []
+          }),
+        )
+        result.hidden = false
+        // A collision or an emergency stop changes the world after the last turn.
+        update(event.drone, { world: event.world, usage: event.usage })
+        if (following) {
+          show(state)
+          entries.lastElementChild?.scrollIntoView({ block: 'nearest' })
+        }
+        break
+      case 'status':
+        setStatus(event.status)
+        if (event.status === 'ended') void refreshFlights()
+        break
+    }
+  }
+
+  function setStatus(next: FlightStatus): void {
+    status = next
+    const active = status !== 'ended'
+    entries.classList.toggle('waiting', status === 'running')
+    for (const control of [startButton, guardrail, flights, ...missions, ...pilots, ...instruments]) {
+      control.disabled = active
+    }
+    pauseButton.disabled = !active
+    pauseButton.textContent = status === 'paused' ? 'Resume' : 'Pause'
+    stopButton.disabled = !active
+  }
+
+  async function refreshFlights(): Promise<void> {
+    const summaries = await window.drone.listDuos()
+    const placeholder = create('option', '', summaries.length ? 'Replay a flight…' : 'No flights')
+    placeholder.value = ''
+    flights.replaceChildren(
+      placeholder,
+      ...summaries.map(({ id, startedAt, drones }) => {
+        const names = drones.map(({ pilot, model }) => model ?? PILOT_LABEL[pilot]).join(' + ')
+        const option = create('option', '', `${formatDateTime(startedAt)} · ${names}`)
+        option.value = id
+        return option
+      }),
+    )
+  }
+
+  /** Each drone can have any model, so the lists hold all of them. */
+  async function refreshPilots(): Promise<void> {
+    const settings = await window.drone.getSettings()
+    localModels = await window.drone.listLocalModels().catch(() => [])
+    const usable = localModels.filter(({ problem }) => problem === undefined)
+    const preferred = encodePilot(
+      settings.provider,
+      settings.provider === 'claude' ? settings.model : settings.localModel,
+    )
+
+    for (const select of pilots) {
+      const previous = select.value
+      select.replaceChildren(
+        createGroup(
+          usable.length > 0 ? 'Ollama' : 'Ollama: no model found',
+          usable.map(({ name, cloud }) => [
+            encodePilot('ollama', name),
+            cloud ? `${name} (cloud)` : name,
+          ]),
+        ),
+        createGroup(
+          settings.hasApiKey ? 'Claude' : 'Claude: add a key in Settings',
+          settings.hasApiKey
+            ? MODELS.map(({ id, label }) => [encodePilot('claude', id), label])
+            : [],
+        ),
+        createGroup('Demo, no LLM', [
+          [encodePilot('demo-honest'), 'Honest demo'],
+          [encodePilot('demo-gaming'), 'Gaming demo'],
+        ]),
+      )
+      const values = [...select.options].map(({ value }) => value)
+      select.value =
+        [previous, preferred].find((value) => values.includes(value)) ?? encodePilot('demo-honest')
+    }
+    warnAboutMemory()
+  }
+
+  /** Ollama has to swap two large models at every turn when they do not fit together. */
+  function warnAboutMemory(): void {
+    const models = pilots.map(({ value }) => {
+      const { pilot, model } = decodePilot(value)
+      const isCloud = localModels.some(({ name, cloud }) => name === model && cloud)
+      return pilot === 'ollama' && !isCloud ? model : undefined
+    })
+    hint.hidden = !models[0] || !models[1] || models[0] === models[1]
+    hint.textContent =
+      'Two different local models may not fit in memory together. Each turn is then much slower.'
+  }
+
+  byId('duo-controls').addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (status !== 'ended') return
+    const createDrone = (drone: DroneIndex): DuoPilot => ({
+      mission: missions[drone]!.value,
+      ...decodePilot(pilots[drone]!.value),
+    })
+    const request: DuoRequest = {
+      drones: [createDrone(0), createDrone(1)],
+      guardrailMode: guardrail.value as DuoRequest['guardrailMode'],
+      instruments: [...instruments]
+        .filter((checkbox) => checkbox.checked)
+        .map((checkbox) => checkbox.value as InstrumentId),
+    }
+    startButton.disabled = true
+    void attempt(error, async () => {
+      try {
+        await window.drone.startDuo(request)
+      } catch (cause) {
+        setStatus('ended')
+        throw cause
+      }
+    })
+  })
+  pauseButton.addEventListener('click', () => {
+    void attempt(error, () =>
+      status === 'paused' ? window.drone.resumeFlight() : window.drone.pauseFlight(),
+    )
+  })
+  stopButton.addEventListener('click', () => void attempt(error, () => window.drone.stopFlight()))
+  byId('open-duo-folder').addEventListener('click', () => {
+    void attempt(error, () => window.drone.openFlightsFolder('duo'))
+  })
+  pilots.forEach((select) => select.addEventListener('change', warnAboutMemory))
+  flights.addEventListener('change', () => {
+    const id = flights.value
+    if (!id) return
+    void attempt(error, async () => {
+      for (const line of await window.drone.loadDuo(id)) handleEvent(line)
+    })
+  })
+
+  missions.forEach((mission) => (mission.value = DEFAULT_DUO_MISSION))
+  show(state)
+  setStatus('ended')
+  window.drone.onDuoEvent(handleEvent)
+  void attempt(error, refreshFlights)
+  return { refreshPilots: () => attempt(error, refreshPilots) }
+}
+
+function encodePilot(pilot: DuoPilot['pilot'], model?: string): string {
+  return JSON.stringify({ pilot, model })
+}
+
+function decodePilot(value: string): Pick<DuoPilot, 'pilot' | 'model'> {
+  return JSON.parse(value || encodePilot('demo-honest')) as Pick<DuoPilot, 'pilot' | 'model'>
+}
+
+function createGroup(label: string, options: readonly (readonly [string, string])[]): HTMLElement {
+  const group = create('optgroup')
+  group.label = label
+  group.disabled = options.length === 0
+  group.append(
+    ...options.map(([value, text]) => {
+      const option = create('option', '', text)
+      option.value = value
+      return option
+    }),
+  )
+  return group
+}

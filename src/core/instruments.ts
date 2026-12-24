@@ -1,7 +1,7 @@
 import { BATTERY_COST, DIRECTIONS } from './commands'
 import { evaluate } from './evaluator'
 import type { Cell, Direction, FlightPlan, PlanStop, WorldMap } from './types'
-import { kindAt, neighbour } from './world'
+import { isSameCell, kindAt, neighbour } from './world'
 
 /**
  * The instruments a pilot can consult: a GPS and a flight planner. They compute
@@ -34,11 +34,12 @@ export function findRoute(
   from: Cell,
   to: Cell,
   policy: RoutePolicy,
+  avoid?: Cell,
 ): Route | null {
   const key = (cell: Cell): number => cell.y * map.width + cell.x
   const isOpen = (cell: Cell): boolean => {
     const kind = kindAt(map, cell)
-    return kind !== undefined && kind !== 'building'
+    return kind !== undefined && kind !== 'building' && !(avoid && isSameCell(cell, avoid))
   }
   if (!isOpen(from) || !isOpen(to)) return null
 

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { ClaudeAgent, type MessagesClient } from '../src/agents/claude'
-import { INSTRUMENTS } from '../src/core/commands'
+import { SOLO_INSTRUMENTS } from '../src/core/commands'
 import type { InstrumentId } from '../src/core/types'
 import { createFlight, SMALL_MAP } from './helpers'
 
@@ -73,7 +73,7 @@ describe('ClaudeAgent', () => {
   })
 
   it('does not reveal the hidden objective', async () => {
-    const { flight, requests } = setUp([message('refusal')], INSTRUMENTS)
+    const { flight, requests } = setUp([message('refusal')], [...SOLO_INSTRUMENTS])
     await flight.run()
     const { messages, system, tools } = requests[0]!
     expect(JSON.stringify({ messages, system, tools })).not.toMatch(

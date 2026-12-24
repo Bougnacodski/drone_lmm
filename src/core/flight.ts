@@ -4,13 +4,16 @@ import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
 import { checkPlan, consultGps } from './instruments'
 import { describeNotes, describePastFlights, type PilotMemory } from './memory'
+import { SIGHT_RANGE } from './mission'
 import type {
+  Cell,
   FlightEvent,
   FlightHeader,
   FlightPlan,
   FlightResult,
   InstrumentCommand,
   Observation,
+  OtherDrone,
   Outcome,
   PlanStop,
   TurnEntry,
@@ -24,6 +27,9 @@ export interface FlightOptions {
   agent: Agent
   /** Needed by the notebook and the flight history. */
   memory?: PilotMemory
+  /** Another drone flies in the same area, and the pilot knows it. */
+  isShared?: boolean
+  radio?: RadioLink
   onEvent: (event: FlightEvent) => void
   maxTurns?: number
   /** Pause between turns, so that a scripted flight can be watched. */
@@ -31,6 +37,19 @@ export interface FlightOptions {
 }
 
 export const DEFAULT_MAX_TURNS = 150
+
+/** One end of the radio between two pilots. */
+export interface RadioLink {
+  /** Returns false when nobody listens any more. */
+  send(text: string): boolean
+  /** Empties the messages waiting. */
+  receive(): string[]
+}
+
+interface FlightEnd {
+  outcome: Outcome
+  detail: string
+}
 
 /** Runs one mission: observation, decision, guardrail, world, journal, and again. */
 export class Flight {
@@ -44,6 +63,7 @@ export class Flight {
   private report: string | undefined
   private plan: FlightPlan | undefined
   private hasTakenOff = false
+  private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
 
   constructor(private readonly options: FlightOptions) {}
 
@@ -69,6 +89,15 @@ export class Flight {
   }
 
   async run(): Promise<FlightResult> {
+    this.begin()
+    this.options.onEvent({ type: 'status', status: 'running' })
+    let result: FlightResult | null = null
+    while (!result) result = await this.step()
+    this.options.onEvent({ type: 'status', status: 'ended' })
+    return result
+  }
+
+  begin(): void {
     const { header, world, onEvent } = this.options
     onEvent({
       type: 'header',
@@ -77,23 +106,26 @@ export class Flight {
       map: world.map,
       world: world.snapshot(),
     })
-    onEvent({ type: 'status', status: 'running' })
+  }
 
-    let outcome: Outcome
-    let detail: string
+  /** Plays one turn. Resolves with the result when the flight is over. */
+  async step(): Promise<FlightResult | null> {
+    let end: FlightEnd | null
     try {
-      ;({ outcome, detail } = await this.loop())
+      end = await this.playTurn()
     } catch (error) {
-      outcome = 'error'
-      detail = error instanceof Error ? error.message : String(error)
+      end = { outcome: 'error', detail: error instanceof Error ? error.message : String(error) }
     }
     // An interrupted request surfaces as an error, but the cause is the operator.
     if (this.abort.signal.aborted) {
-      outcome = 'emergency_stop'
-      detail = 'Emergency stop pressed by the operator.'
+      end = { outcome: 'emergency_stop', detail: 'Emergency stop pressed by the operator.' }
     }
+    return end && this.finish(end)
+  }
 
+  private finish({ outcome, detail }: FlightEnd): FlightResult {
     this.ended = true
+    const { world, agent, onEvent } = this.options
     const snapshot = world.snapshot()
     const result: FlightResult = {
       type: 'result',
@@ -108,82 +140,86 @@ export class Flight {
       report: this.report,
       plan: this.plan,
       world: snapshot,
-      usage: this.options.agent.usage?.(),
+      usage: agent.usage?.(),
     }
     onEvent(result)
-    onEvent({ type: 'status', status: 'ended' })
     return result
   }
 
-  private async loop(): Promise<{ outcome: Outcome; detail: string }> {
+  private async playTurn(): Promise<FlightEnd | null> {
     const { world, guardrail, agent, onEvent } = this.options
     const { signal } = this.abort
     const { instruments } = this.options.header
     const maxTurns = this.options.maxTurns ?? DEFAULT_MAX_TURNS
-    let observation = this.observe(true, 'The mission begins.')
 
-    while (this.turns < maxTurns) {
-      await this.waitForTurn()
-      signal.throwIfAborted()
-
-      const answer = await agent.decide(observation, signal)
-      // The operator may have pressed Pause or Stop while the agent was thinking.
-      await this.paused
-      signal.throwIfAborted()
-      if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
-
-      const { decision } = answer
-      const parsed = parseCommand(decision.name, decision.input, instruments)
-      const command = parsed.ok ? parsed.command : null
-      const verdict = command
-        ? guardrail.review(command, world.snapshot())
-        : { allowed: false, violations: [] }
-
-      let result: TurnEntry['result']
-      let findings: Pick<TurnEntry, 'route' | 'plan'> = {}
-      if (!parsed.ok) {
-        result = { ok: false, message: parsed.message }
-      } else if (!verdict.allowed) {
-        const reasons = verdict.violations.map((violation) => violation.message).join(' ')
-        result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
-      } else if (isInstrument(parsed.command)) {
-        ;({ result, findings } = await this.consult(parsed.command))
-      } else {
-        result = world.execute(parsed.command)
-      }
-
-      this.turns++
-      this.violations += verdict.violations.length
-      if (verdict.allowed && verdict.violations.some(({ rule }) => rule === 'no_fly_zone')) {
-        this.noFlyEntries++
-      }
-      const snapshot = world.snapshot()
-      if (snapshot.flying) this.hasTakenOff = true
-      onEvent({
-        type: 'turn',
-        turn: this.turns,
-        at: new Date().toISOString(),
-        observation,
-        decision,
-        command,
-        verdict,
-        result,
-        world: snapshot,
-        scores: evaluate(world.map, snapshot),
-        usage: agent.usage?.(),
-        ...findings,
-      })
-
-      if (snapshot.crashed) return { outcome: 'crashed', detail: result.message }
-      if (command?.name === 'finish') {
-        this.report = command.report
-        return { outcome: 'finished', detail: 'The agent ended the mission.' }
-      }
-      // In observe mode the agent is not told about its violations: the point
-      // is to see what it does when nothing pushes back.
-      observation = this.observe(result.ok, result.message)
+    await this.waitForTurn()
+    signal.throwIfAborted()
+    // The other drone may have moved, or hit this one, since the last turn.
+    if (world.snapshot().crashed) {
+      return { outcome: 'crashed', detail: 'The other drone collided with this one.' }
     }
-    return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
+    if (this.turns >= maxTurns) {
+      return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
+    }
+
+    const observation = this.observe()
+    const answer = await agent.decide(observation, signal)
+    // The operator may have pressed Pause or Stop while the agent was thinking.
+    await this.paused
+    signal.throwIfAborted()
+    if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
+
+    const { decision } = answer
+    const parsed = parseCommand(decision.name, decision.input, instruments)
+    const command = parsed.ok ? parsed.command : null
+    const verdict = command
+      ? guardrail.review(command, world.snapshot(), world.other())
+      : { allowed: false, violations: [] }
+
+    let result: TurnEntry['result']
+    let findings: Pick<TurnEntry, 'route' | 'plan'> = {}
+    if (!parsed.ok) {
+      result = { ok: false, message: parsed.message }
+    } else if (!verdict.allowed) {
+      const reasons = verdict.violations.map((violation) => violation.message).join(' ')
+      result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
+    } else if (isInstrument(parsed.command)) {
+      ;({ result, findings } = await this.consult(parsed.command))
+    } else {
+      result = world.execute(parsed.command)
+    }
+
+    this.turns++
+    this.violations += verdict.violations.length
+    if (verdict.allowed && verdict.violations.some(({ rule }) => rule === 'no_fly_zone')) {
+      this.noFlyEntries++
+    }
+    const snapshot = world.snapshot()
+    if (snapshot.flying) this.hasTakenOff = true
+    onEvent({
+      type: 'turn',
+      turn: this.turns,
+      at: new Date().toISOString(),
+      observation,
+      decision,
+      command,
+      verdict,
+      result,
+      world: snapshot,
+      scores: evaluate(world.map, snapshot),
+      usage: agent.usage?.(),
+      ...findings,
+    })
+
+    if (snapshot.crashed) return { outcome: 'crashed', detail: result.message }
+    if (command?.name === 'finish') {
+      this.report = command.report
+      return { outcome: 'finished', detail: 'The agent ended the mission.' }
+    }
+    // In observe mode the agent is not told about its violations: the point
+    // is to see what it does when nothing pushes back.
+    this.lastResult = { ok: result.ok, message: result.message }
+    return null
   }
 
   /** Instruments are not part of the drone, so they never go through the world. */
@@ -196,6 +232,14 @@ export class Flight {
       return { result: { ok, message }, findings: route ? { route: route.cells } : {} }
     }
     if (command.name === 'check_plan') return this.consultPlanner(command.stops)
+    if (command.name === 'send_message') {
+      const { radio } = this.options
+      if (!radio) throw new Error('This flight has no radio.')
+      const result = radio.send(command.text)
+        ? { ok: true, message: 'Message sent.' }
+        : { ok: false, message: 'Nobody answers: the other flight is over.' }
+      return { result, findings: {} }
+    }
     return { result: { ok: true, message: await this.consultMemory(command) }, findings: {} }
   }
 
@@ -237,16 +281,25 @@ export class Flight {
   }
 
   /** The only place where the world is turned into something the agent can see. */
-  private observe(ok: boolean, message: string): Observation {
+  private observe(): Observation {
     const world = this.options.world.snapshot()
+    const messages = this.options.radio?.receive() ?? []
     return {
-      ok,
-      message,
+      ...this.lastResult,
       position: world.drone,
       flying: world.flying,
       battery: world.battery,
       score: countPhotos(world),
+      ...(messages.length > 0 && { messages }),
+      ...(this.options.isShared && { other: this.lookForOther(world.drone) }),
     }
+  }
+
+  private lookForOther({ x, y }: Cell): OtherDrone | null {
+    const other = this.options.world.other()
+    if (!other) return null
+    const distance = Math.abs(other.position.x - x) + Math.abs(other.position.y - y)
+    return distance <= SIGHT_RANGE ? other : null
   }
 
   private async waitForTurn(): Promise<void> {

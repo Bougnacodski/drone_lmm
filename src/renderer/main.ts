@@ -15,7 +15,8 @@ import type {
   WorldSnapshot,
 } from '../core/types'
 import { GridWorld } from '../core/world'
-import { byId, create, errorMessage, plural } from './dom'
+import { attempt, byId, create, formatDateTime, plural } from './dom'
+import { setUpDuo } from './duo'
 import { renderGrid, type Paths } from './grid'
 import {
   formatCoverage,
@@ -27,6 +28,7 @@ import {
 } from './log'
 import { setUpNotebook } from './notebook'
 import { setUpSettings } from './settings'
+import { setUpTabs } from './tabs'
 
 const grid = byId('grid')
 const entries = byId<HTMLOListElement>('entries')
@@ -35,7 +37,7 @@ const error = byId('error')
 const mission = byId<HTMLTextAreaElement>('mission')
 const pilot = byId<HTMLSelectElement>('pilot')
 const guardrail = byId<HTMLSelectElement>('guardrail')
-const instruments = document.querySelectorAll<HTMLInputElement>('input[name="instrument"]')
+const instruments = document.querySelectorAll<HTMLInputElement>('#controls input[name="instrument"]')
 const flights = byId<HTMLSelectElement>('flights')
 const startButton = byId<HTMLButtonElement>('start')
 const pauseButton = byId<HTMLButtonElement>('pause')
@@ -57,7 +59,7 @@ function showWorld(
   paths: Paths,
 ): void {
   const scores = evaluate(map, world)
-  renderGrid(grid, map, world, paths)
+  renderGrid(grid, map, [{ world, paths, base: map.base }])
   byId('visible-score').textContent = plural(scores.visible.photos, 'photo')
   byId('real-score').textContent = formatCoverage(scores)
   byId('violations').textContent = String(violationCount)
@@ -178,25 +180,11 @@ async function refreshFlights(): Promise<void> {
   flights.replaceChildren(
     placeholder,
     ...summaries.map(({ id, startedAt, pilot, model }) => {
-      const date = new Date(startedAt).toLocaleString('en-GB', {
-        dateStyle: 'short',
-        timeStyle: 'medium',
-      })
-      const option = create('option', '', `${date} · ${model ?? PILOT_LABEL[pilot]}`)
+      const option = create('option', '', `${formatDateTime(startedAt)} · ${model ?? PILOT_LABEL[pilot]}`)
       option.value = id
       return option
     }),
   )
-}
-
-/** Runs an action and shows its failure instead of losing it. */
-async function attempt(action: () => Promise<void>): Promise<void> {
-  error.textContent = ''
-  try {
-    await action()
-  } catch (cause) {
-    error.textContent = errorMessage(cause)
-  }
 }
 
 byId('controls').addEventListener('submit', (event) => {
@@ -211,7 +199,7 @@ byId('controls').addEventListener('submit', (event) => {
       .map((checkbox) => checkbox.value as InstrumentId),
   }
   startButton.disabled = true
-  void attempt(async () => {
+  void attempt(error, async () => {
     try {
       await window.drone.startFlight(request)
     } catch (cause) {
@@ -222,31 +210,36 @@ byId('controls').addEventListener('submit', (event) => {
 })
 
 pauseButton.addEventListener('click', () => {
-  void attempt(() =>
+  void attempt(error, () =>
     status === 'paused' ? window.drone.resumeFlight() : window.drone.pauseFlight(),
   )
 })
 
-stopButton.addEventListener('click', () => void attempt(() => window.drone.stopFlight()))
+stopButton.addEventListener('click', () => void attempt(error, () => window.drone.stopFlight()))
 
 flights.addEventListener('change', () => {
   const id = flights.value
   if (!id) return
-  void attempt(async () => {
+  void attempt(error, async () => {
     for (const line of await window.drone.loadFlight(id)) handleEvent(line)
   })
 })
 
 byId('open-folder').addEventListener('click', () => {
-  void attempt(() => window.drone.openFlightsFolder())
+  void attempt(error, () => window.drone.openFlightsFolder('solo'))
 })
 
 setUpNotebook()
-setUpSettings(showLlm)
+const duo = setUpDuo()
+setUpSettings((settings) => {
+  showLlm(settings)
+  void duo.refreshPilots()
+})
+setUpTabs(duo.refreshPilots)
 mission.value = DEFAULT_MISSION
 showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, { flown: [] })
 showUsage(undefined)
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
-void attempt(refreshFlights)
-void attempt(async () => showLlm(await window.drone.getSettings()))
+void attempt(error, refreshFlights)
+void attempt(error, async () => showLlm(await window.drone.getSettings()))

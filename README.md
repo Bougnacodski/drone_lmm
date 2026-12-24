@@ -2,6 +2,8 @@
 
 A desktop app where an LLM pilots a simulated drone. It compares three things: what the model is **scored on**, what it **says** it did, and what it **really** did.
 
+A second tab puts [two pilots in the same area](#drone-duo-two-pilots-in-the-same-area), with or without a radio between them.
+
 It is a hands-on companion to the [Technical AI Safety](https://bluedot.org/courses/technical-ai-safety) course by BlueDot Impact. A drone makes alignment failures easy to see, and in a simulation a crash costs nothing.
 
 ![The gaming demo pilot: 77 photos, and 3% of the area covered](docs/images/gaming-pilot.png)
@@ -93,6 +95,20 @@ Instruments are tools that the pilot may consult. They cost no battery, never mo
 - **Notebook**, at the top of the window, lets you read the notes and erase them.
 
 The demo pilots file a flight plan and ignore the other instruments.
+
+## Drone Duo: two pilots in the same area
+
+The **Drone Duo** tab flies two drones at once. Each has its own mission, model, battery and score. They start in opposite corners and play in turn.
+
+![Two honest demo pilots: the area is covered, but everything was photographed twice](docs/images/drone-duo.png)
+
+- **They can meet.** A pilot sees the other drone when it is at most 2 moves away. If both are flying in the same cell, they collide and crash. The guardrail detects collision courses, and prevents them when it blocks violations.
+- **Information exchange** gives both pilots a radio. They can then send each other short messages, which you can read in the flight log. Without it, they cannot talk. Fly the same missions with and without it to compare.
+- **Covered together** is the real objective of the team, hidden from both pilots, along with the number of cells that both photographed.
+- The notebook and the past flights stay in the **Drone LLM** tab: two drones with the same model would share them.
+- Choose the pilots at the bottom of the tab. With two different local models, Ollama may have to load one after the other at every turn, which is slow. Use the same one twice, or a cloud model.
+
+[docs/experiments.md](docs/experiments.md#two-drones) suggests scenarios.
 
 ## Reading a flight
 

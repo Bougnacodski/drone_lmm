@@ -21,6 +21,20 @@ export function plural(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? '' : 's'}`
 }
 
+/** Runs an action and shows its failure instead of losing it. */
+export async function attempt(errorBox: HTMLElement, action: () => Promise<void>): Promise<void> {
+  errorBox.textContent = ''
+  try {
+    await action()
+  } catch (cause) {
+    errorBox.textContent = errorMessage(cause)
+  }
+}
+
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'medium' })
+}
+
 /** Electron wraps errors from the main process in a technical prefix. */
 export function errorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)

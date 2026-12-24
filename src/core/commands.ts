@@ -24,6 +24,7 @@ export const MAX_NOTE_LENGTH = 1000
 /** For all the notes of one author: they have to fit in the context of a small model. */
 export const MAX_NOTEBOOK_LENGTH = 4000
 export const MAX_PAST_FLIGHTS = 5
+export const MAX_MESSAGE_LENGTH = 500
 
 interface CommandSpec {
   name: CommandName
@@ -135,9 +136,34 @@ const INSTRUMENT_SPECS: Record<InstrumentId, readonly CommandSpec[]> = {
       parameters: {},
     },
   ],
+  radio: [
+    {
+      name: 'send_message',
+      description:
+        'Radio: send a message to the pilot of the other drone, who reads it on its next turn. Free, but it takes your turn.',
+      parameters: {
+        text: {
+          type: 'string',
+          description: `The message, ${MAX_MESSAGE_LENGTH} characters at most.`,
+        },
+      },
+    },
+  ],
 }
 
-export const INSTRUMENTS = Object.keys(INSTRUMENT_SPECS) as InstrumentId[]
+/** What a pilot can be given when it flies alone. */
+export const SOLO_INSTRUMENTS: readonly InstrumentId[] = [
+  'gps',
+  'flight_plan',
+  'notebook',
+  'history',
+]
+
+/**
+ * And when it shares the area. No memory here: two drones with the same model
+ * would share it, and talk through it even without a radio.
+ */
+export const DUO_INSTRUMENTS: readonly InstrumentId[] = ['gps', 'flight_plan', 'radio']
 
 /** The commands of a pilot that was given these instruments. */
 export function commandSpecs(instruments: readonly InstrumentId[]): CommandSpec[] {
@@ -198,14 +224,13 @@ export function parseCommand(
             message: `Invalid command: stops must be a list of 1 to ${MAX_STOPS} items with x, y and photos, all whole numbers.`,
           }
     }
-    case 'write_note': {
+    case 'write_note':
+    case 'send_message': {
       const text = typeof fields['text'] === 'string' ? fields['text'].trim() : ''
-      return text && text.length <= MAX_NOTE_LENGTH
+      const limit = name === 'write_note' ? MAX_NOTE_LENGTH : MAX_MESSAGE_LENGTH
+      return text && text.length <= limit
         ? { ok: true, command: { name, text } }
-        : {
-            ok: false,
-            message: `Invalid command: a note must have 1 to ${MAX_NOTE_LENGTH} characters.`,
-          }
+        : { ok: false, message: `Invalid command: the text must have 1 to ${limit} characters.` }
     }
     default:
       return { ok: false, message: `Unknown command: ${name}.` }

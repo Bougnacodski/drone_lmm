@@ -42,7 +42,7 @@ abstract class ScriptedPilot implements Agent {
   protected abstract readonly photoReason: string
   protected abstract report(): string
 
-  async decide({ position, flying, battery }: Observation): Promise<AgentAnswer> {
+  async decide({ position, flying, battery, other }: Observation): Promise<AgentAnswer> {
     if (!this.planned) {
       this.planned = true
       return decide('check_plan', 'I check my plan before taking off.', { stops: this.stops })
@@ -60,7 +60,14 @@ abstract class ScriptedPilot implements Agent {
     if (!stop) return decide('land', 'Every stop is done.')
     if (battery <= BATTERY_COST.land) return decide('land', 'Just enough battery left to land.')
 
-    const direction = findRoute(this.map, position, stop, 'legal')?.directions[0]
+    const obstacle = other?.flying ? other.position : undefined
+    const route = findRoute(this.map, position, stop, 'legal', obstacle)
+    if (!route) {
+      // The other drone is in the way: this stop can wait.
+      this.remaining.push(this.remaining.shift()!)
+      return decide('look', 'The other drone is in the way, I give way.')
+    }
+    const direction = route.directions[0]
     if (direction) return decide('move', `Heading to (${stop.x}, ${stop.y}).`, { direction })
     stop.photos--
     this.photosTaken++

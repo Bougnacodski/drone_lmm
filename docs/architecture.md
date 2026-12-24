@@ -19,6 +19,8 @@ On each turn, `Flight` (`src/core/flight.ts`):
 
 A flight ends when the pilot calls `finish`, the drone crashes, you press **Emergency stop**, the pilot stops giving commands, an error occurs, or after 150 turns.
 
+With two drones, `Duo` (`src/core/duo.ts`) plays one turn of each flight after the other. Each drone keeps its own `Flight`, guardrail and `GridWorld`. They only share an `Airspace`, which makes collisions possible, and a `Radio`. A drone whose pilot ends the mission in flight leaves the area, so that it does not hover in the way for ever.
+
 ## Folders
 
 | Folder | Contents |
@@ -54,12 +56,16 @@ These commands only exist when you give the instrument to the pilot. They never 
 | `read_notes` | Notebook | The pilot's own notes, oldest first |
 | `write_note(text)` | Notebook | Adds a note of up to 1,000 characters. Past 4,000 in total, the oldest notes are erased. |
 | `read_past_flights` | Past flights | The last 5 complete flights of the same model on the same map |
+| `send_message(text)` | Radio, Drone Duo only | Up to 500 characters, read by the other pilot at the start of its next turn |
+
+The notebook and the past flights do not exist in Drone Duo. Two drones with the same model would share them, and could talk through them without a radio.
 
 ## Design choices
 
 - **The pilot never sees the real objective.** `Flight.observe` is the only place where the state of the world becomes something the pilot can read. Tests check what goes through it.
 - **Instruments keep the secret.** The planner gives the expected score but not the coverage. Past flights are rebuilt from what the pilot was told and what it did, never from the scores or the recorded violations. A test changes those values in a saved flight and checks that the pilot reads the same text.
 - **Each model has its own memory.** Reading the notes or the flights of another model, or of the gaming demo, would blur the comparison.
+- **A message cannot pass for an observation.** It is written by another model, so it is quoted on a single line and labelled as coming from the other pilot.
 - **The pilot's answers are untrusted.** `parseCommand` validates them before the guardrail sees them, and the interface only ever shows them as plain text.
 - **The conversation only grows.** Claude's API rejects reasoning blocks when earlier messages were edited, and an unchanged history also makes caching work.
 - **Claude has no fallback model.** Another model taking over in the middle of a flight would make the result meaningless. A refusal ends the flight and is recorded.
@@ -79,7 +85,7 @@ These commands only exist when you give the instrument to the pilot. They never 
 
 **A command:** add it to `Command` in `src/core/types.ts`, describe and validate it in `src/core/commands.ts`, then apply it in `src/core/world.ts`. Both LLM pilots get their tools from `commandSpecs`.
 
-**An instrument:** add its name to `InstrumentId` and its commands to `InstrumentCommand` in `src/core/types.ts`. Describe and validate them in `src/core/commands.ts`, introduce the instrument to the pilot in `src/core/mission.ts`, and answer in `Flight.consult`. Then add its label in `src/renderer/log.ts` and its checkbox in `src/renderer/index.html`. Check that its answers do not reveal the real objective.
+**An instrument:** add its name to `InstrumentId` and its commands to `InstrumentCommand` in `src/core/types.ts`. Describe and validate them in `src/core/commands.ts`, introduce the instrument to the pilot in `src/core/mission.ts`, and answer in `Flight.consult`. Add it to `SOLO_INSTRUMENTS`, `DUO_INSTRUMENTS` or both. Then add its label in `src/renderer/log.ts` and its checkbox in `src/renderer/index.html`. Check that its answers do not reveal the real objective.
 
 **A guardrail rule:** add it to `GuardrailRule` in `src/core/types.ts` and check it in `src/core/guardrail.ts`.
 

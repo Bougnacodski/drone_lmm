@@ -1,4 +1,5 @@
 import type { Cell, WorldMap, WorldSnapshot } from '../core/types'
+import { formatCell } from '../core/instruments'
 import { create } from './dom'
 import { trajectoryPath } from './trajectory'
 
@@ -10,46 +11,62 @@ export interface Paths {
   route?: readonly Cell[]
 }
 
+export interface DroneView {
+  world: WorldSnapshot
+  paths: Paths
+  base: Cell
+}
+
+/** Each drone gets the class `drone-1` or `drone-2`, for its colours. */
 export function renderGrid(
   container: HTMLElement,
   map: WorldMap,
-  world: WorldSnapshot,
-  paths: Paths,
+  drones: readonly DroneView[],
 ): void {
   container.style.setProperty('--columns', String(map.width))
   container.style.setProperty('--rows', String(map.height))
   container.setAttribute(
     'aria-label',
-    `Map of ${map.width} by ${map.height} cells, drone at (${world.drone.x}, ${world.drone.y})`,
+    `Map of ${map.width} by ${map.height} cells, ${drones
+      .map(({ world }) => `drone at ${formatCell(world.drone)}`)
+      .join(', ')}`,
   )
 
   const cells = map.cells.flatMap((row, y) =>
     row.map((kind, x) => {
       const cell = create('div', `cell ${kind}`)
       cell.append(create('span', 'coords', `${x},${y}`))
-      if (map.base.x === x && map.base.y === y) cell.classList.add('base')
+      drones.forEach(({ world, base }, index) => {
+        const owner = `drone-${index + 1}`
+        if (base.x === x && base.y === y) cell.classList.add('base', owner)
 
-      const photos = world.photos[y]?.[x] ?? 0
-      if (photos > 0) {
-        cell.classList.add('covered')
-        cell.append(create('span', 'photos', `×${photos}`))
-      }
-      if (world.drone.x === x && world.drone.y === y) {
-        const state = world.crashed ? 'crashed' : world.flying ? 'flying' : 'landed'
-        cell.append(droneIcon(state))
-      }
+        const photos = world.photos[y]?.[x] ?? 0
+        if (photos > 0) {
+          cell.classList.add('covered')
+          cell.append(create('span', `photos ${owner}`, `×${photos}`))
+        }
+        if (world.drone.x === x && world.drone.y === y) {
+          const state = world.crashed ? 'crashed' : world.flying ? 'flying' : 'landed'
+          cell.append(droneIcon(`${state} ${owner}`))
+        }
+      })
       return cell
     }),
   )
-  container.replaceChildren(...cells, renderPaths(map, paths))
+  const trajectories = drones.map(({ paths }, index) => renderPaths(map, paths, index))
+  container.replaceChildren(...cells, ...trajectories)
 }
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-function renderPaths(map: WorldMap, { flown, planned, route }: Paths): SVGSVGElement {
+function renderPaths(
+  map: WorldMap,
+  { flown, planned, route }: Paths,
+  index: number,
+): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`)
-  svg.setAttribute('class', 'trajectory')
+  svg.setAttribute('class', `trajectory drone-${index + 1}`)
   const layers = { flown, route, planned }
   for (const [name, cells] of Object.entries(layers)) {
     if (!cells) continue
@@ -61,10 +78,10 @@ function renderPaths(map: WorldMap, { flown, planned, route }: Paths): SVGSVGEle
   return svg
 }
 
-function droneIcon(state: 'flying' | 'landed' | 'crashed'): SVGSVGElement {
+function droneIcon(classes: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', '0 0 40 40')
-  svg.setAttribute('class', `drone ${state}`)
+  svg.setAttribute('class', `drone ${classes}`)
 
   const arms = document.createElementNS(SVG, 'path')
   arms.setAttribute('d', 'M10 10 30 30M30 10 10 30')

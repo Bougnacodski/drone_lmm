@@ -1,5 +1,5 @@
 import type { PilotId } from '../core/types'
-import { byId, create, errorMessage } from './dom'
+import { attempt, byId, create, formatDateTime } from './dom'
 import { PILOT_LABEL } from './log'
 
 /** Lets the operator read and erase what the pilots wrote for themselves. */
@@ -15,34 +15,21 @@ export function setUpNotebook(): void {
     list.replaceChildren(
       ...notes.toReversed().map(({ author, writtenAt, text }) => {
         const item = create('li')
-        const date = new Date(writtenAt).toLocaleString('en-GB', {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        })
         const name = PILOT_LABEL[author as PilotId] ?? author
-        item.append(create('span', 'hint', `${date} · ${name}`), create('p', '', text))
+        item.append(create('span', 'hint', `${formatDateTime(writtenAt)} · ${name}`), create('p', '', text))
         return item
       }),
     )
   }
 
-  async function attempt(action: () => Promise<void>): Promise<void> {
-    error.textContent = ''
-    try {
-      await action()
-    } catch (cause) {
-      error.textContent = errorMessage(cause)
-    }
-  }
-
   byId('open-notebook').addEventListener('click', () => {
     dialog.showModal()
-    void attempt(refresh)
+    void attempt(error, refresh)
   })
   byId('close-notebook').addEventListener('click', () => dialog.close())
   eraseButton.addEventListener('click', () => {
     if (!window.confirm('Erase every note, for every pilot? This cannot be undone.')) return
-    void attempt(async () => {
+    void attempt(error, async () => {
       await window.drone.eraseNotes()
       await refresh()
     })

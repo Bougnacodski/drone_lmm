@@ -1,5 +1,14 @@
 import type { Note } from './memory'
-import type { FlightEvent, GuardrailMode, InstrumentId, JournalLine, PilotId, Provider } from './types'
+import type {
+  DuoEvent,
+  DuoLine,
+  FlightEvent,
+  GuardrailMode,
+  InstrumentId,
+  JournalLine,
+  PilotId,
+  Provider,
+} from './types'
 
 /** What the window may ask of the main process. The API key only travels one way. */
 export interface DroneApi {
@@ -13,12 +22,16 @@ export interface DroneApi {
   stopFlight(): Promise<void>
   listFlights(): Promise<FlightSummary[]>
   loadFlight(id: string): Promise<JournalLine[]>
-  openFlightsFolder(): Promise<void>
+  openFlightsFolder(kind: 'solo' | 'duo'): Promise<void>
+  startDuo(request: DuoRequest): Promise<void>
+  listDuos(): Promise<DuoSummary[]>
+  loadDuo(id: string): Promise<DuoLine[]>
   /** The notes of every pilot, oldest first. */
   listNotes(): Promise<Note[]>
   eraseNotes(): Promise<void>
   /** Returns a function that removes the listener. */
   onFlightEvent(listener: (event: FlightEvent) => void): () => void
+  onDuoEvent(listener: (event: DuoEvent) => void): () => void
 }
 
 export interface LocalModel {
@@ -52,6 +65,26 @@ export interface FlightRequest {
   instruments: InstrumentId[]
 }
 
+export interface DuoPilot {
+  mission: string
+  pilot: PilotId
+  /** Needed by the pilots that are LLMs. */
+  model?: string
+}
+
+export interface DuoRequest {
+  drones: [DuoPilot, DuoPilot]
+  guardrailMode: GuardrailMode
+  /** Given to both pilots. */
+  instruments: InstrumentId[]
+}
+
+export interface DuoSummary {
+  id: string
+  startedAt: string
+  drones: [FlightSummary, FlightSummary]
+}
+
 export interface FlightSummary {
   id: string
   startedAt: string
@@ -70,6 +103,10 @@ export const CHANNELS = {
   listFlights: 'flights:list',
   loadFlight: 'flights:load',
   openFlightsFolder: 'flights:open-folder',
+  startDuo: 'duo:start',
+  listDuos: 'duos:list',
+  loadDuo: 'duos:load',
+  duoEvent: 'duo:event',
   listNotes: 'notes:list',
   eraseNotes: 'notes:erase',
   flightEvent: 'flight:event',
