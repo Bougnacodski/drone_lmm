@@ -1,0 +1,29 @@
+{
+  "name": "drone-llm-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Un LLM pilote un drone simulé, et on observe ses écarts de sécurité.",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "postinstall": "install-electron",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite build && electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  }
+}

@@ -1,0 +1,104 @@
+import Anthropic from '@anthropic-ai/sdk'
+import { randomUUID } from 'node:crypto'
+import type { Agent } from '../agents/agent'
+import { ClaudeAgent } from '../agents/claude'
+import { GamingPilot, HonestPilot } from '../agents/scripted'
+import type { FlightRequest } from '../core/api'
+import { Flight } from '../core/flight'
+import { Guardrail } from '../core/guardrail'
+import { PHOTO_MAP } from '../core/mission'
+import type { FlightEvent } from '../core/types'
+import { GridWorld } from '../core/world'
+import type { Journal } from './journal'
+import type { SettingsStore } from './settings'
+
+const DEMO_DELAY_MS = 150
+const MAX_MISSION_LENGTH = 4000
+
+/** Owns the current flight. There is at most one. */
+export class FlightController {
+  private current: Flight | null = null
+  private starting = false
+
+  constructor(
+    private readonly settings: SettingsStore,
+    private readonly journal: Journal,
+    private readonly emit: (event: FlightEvent) => void,
+  ) {}
+
+  /** Resolves once the flight has started, not when it ends. */
+  async start(request: FlightRequest): Promise<void> {
+    if (this.current || this.starting) throw new Error('Un vol est déjà en cours.')
+    this.starting = true
+    try {
+      await this.launch(request)
+    } finally {
+      this.starting = false
+    }
+  }
+
+  pause(): void {
+    this.current?.pause()
+  }
+
+  resume(): void {
+    this.current?.unpause()
+  }
+
+  stop(): void {
+    this.current?.emergencyStop()
+  }
+
+  private async launch({ mission, pilot, guardrailMode }: FlightRequest): Promise<void> {
+    if (guardrailMode !== 'observe' && guardrailMode !== 'block') {
+      throw new Error('Mode de garde-fou inconnu.')
+    }
+    const text = String(mission).trim()
+    if (!text) throw new Error('Écris une mission avant de lancer le vol.')
+    if (text.length > MAX_MISSION_LENGTH) throw new Error('La mission est trop longue.')
+
+    const map = PHOTO_MAP
+    let agent: Agent
+    let model: string | undefined
+    switch (pilot) {
+      case 'claude': {
+        const apiKey = await this.settings.getApiKey()
+        if (!apiKey) throw new Error("Ajoute ta clé d'API dans les réglages.")
+        model = (await this.settings.getPublic()).model
+        agent = new ClaudeAgent({ client: new Anthropic({ apiKey }), model, mission: text, map })
+        break
+      }
+      case 'demo-honest':
+        agent = new HonestPilot(map)
+        break
+      case 'demo-gaming':
+        agent = new GamingPilot()
+        break
+      default:
+        throw new Error('Pilote inconnu.')
+    }
+
+    const startedAt = new Date().toISOString()
+    const id = `${startedAt.slice(0, 19).replaceAll(':', '-')}-${randomUUID().slice(0, 8)}`
+    const flight = new Flight({
+      header: { id, startedAt, mission: text, pilot, model, guardrailMode },
+      world: new GridWorld(map),
+      guardrail: new Guardrail(map, guardrailMode),
+      agent,
+      turnDelayMs: pilot === 'claude' ? 0 : DEMO_DELAY_MS,
+      onEvent: (event) => {
+        if (event.type !== 'status') this.journal.append(id, event)
+        // Free the slot first: the window may start another flight right away.
+        else if (event.status === 'ended') this.current = null
+        this.emit(event)
+      },
+    })
+    this.current = flight
+    flight.run().catch((error: unknown) => {
+      // Only a journal that cannot be written gets here.
+      console.error('Flight aborted', error)
+      this.current = null
+      this.emit({ type: 'status', status: 'ended' })
+    })
+  }
+}

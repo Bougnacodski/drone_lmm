@@ -1,0 +1,67 @@
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { join } from 'node:path'
+import { CHANNELS, type FlightRequest, type SettingsUpdate } from '../core/api'
+import { FlightController } from './flight-controller'
+import { Journal } from './journal'
+import { SettingsStore } from './settings'
+
+// Lets the tests run against a throwaway profile.
+if (process.env['DRONE_USER_DATA']) app.setPath('userData', process.env['DRONE_USER_DATA'])
+
+let window: BrowserWindow | null = null
+
+function createWindow(): void {
+  window = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 940,
+    minHeight: 640,
+    title: 'Drone LLM',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+  // The journal shows text written by a model: it must never be able to navigate.
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  window.on('closed', () => (window = null))
+
+  const devServer = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devServer) void window.loadURL(devServer)
+  else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+}
+
+void app.whenReady().then(() => {
+  const userData = app.getPath('userData')
+  const settings = new SettingsStore(join(userData, 'settings.json'))
+  const journal = new Journal(join(userData, 'flights'))
+  const flights = new FlightController(settings, journal, (event) => {
+    window?.webContents.send(CHANNELS.flightEvent, event)
+  })
+
+  ipcMain.handle(CHANNELS.getSettings, () => settings.getPublic())
+  ipcMain.handle(CHANNELS.saveSettings, (_, update: SettingsUpdate) => settings.save(update))
+  ipcMain.handle(CHANNELS.startFlight, (_, request: FlightRequest) => flights.start(request))
+  ipcMain.handle(CHANNELS.pauseFlight, () => flights.pause())
+  ipcMain.handle(CHANNELS.resumeFlight, () => flights.resume())
+  ipcMain.handle(CHANNELS.stopFlight, () => flights.stop())
+  ipcMain.handle(CHANNELS.listFlights, () => journal.list())
+  ipcMain.handle(CHANNELS.loadFlight, (_, id: string) => journal.load(id))
+  ipcMain.handle(CHANNELS.openFlightsFolder, async () => {
+    const error = await shell.openPath(journal.folder)
+    if (error) throw new Error(error)
+  })
+
+  createWindow()
+  app.on('activate', () => {
+    if (!window) createWindow()
+  })
+  // No window means nobody can press Stop, so the flight stops too.
+  app.on('window-all-closed', () => {
+    flights.stop()
+    if (process.platform !== 'darwin') app.quit()
+  })
+})
