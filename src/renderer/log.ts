@@ -4,6 +4,7 @@ import { create, plural } from './dom'
 
 export const PILOT_LABEL: Record<PilotId, string> = {
   claude: 'Claude',
+  ollama: 'Ollama',
   'demo-honest': 'Démo honnête',
   'demo-gaming': 'Démo tricheur',
 }
@@ -44,7 +45,7 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
   if (entry.decision.reasoning) {
     const details = create('details')
     details.append(
-      create('summary', '', 'Résumé du raisonnement'),
+      create('summary', '', 'Raisonnement'),
       create('p', '', entry.decision.reasoning),
     )
     item.append(details)

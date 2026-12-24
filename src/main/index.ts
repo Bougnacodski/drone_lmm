@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
+import { listLocalModels } from '../agents/ollama'
 import { CHANNELS, type FlightRequest, type SettingsUpdate } from '../core/api'
 import { FlightController } from './flight-controller'
 import { Journal } from './journal'
@@ -44,6 +45,7 @@ void app.whenReady().then(() => {
 
   ipcMain.handle(CHANNELS.getSettings, () => settings.getPublic())
   ipcMain.handle(CHANNELS.saveSettings, (_, update: SettingsUpdate) => settings.save(update))
+  ipcMain.handle(CHANNELS.listLocalModels, () => listLocalModels())
   ipcMain.handle(CHANNELS.startFlight, (_, request: FlightRequest) => flights.start(request))
   ipcMain.handle(CHANNELS.pauseFlight, () => flights.pause())
   ipcMain.handle(CHANNELS.resumeFlight, () => flights.resume())

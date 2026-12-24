@@ -5,6 +5,7 @@ import type { PublicSettings, SettingsUpdate } from '../core/api'
 
 interface StoredSettings {
   model: string
+  localModel?: string
   /** Encrypted by the operating system's key store, then base64. */
   encryptedApiKey?: string
 }
@@ -13,14 +14,15 @@ export class SettingsStore {
   constructor(private readonly file: string) {}
 
   async getPublic(): Promise<PublicSettings> {
-    const { model, encryptedApiKey } = await this.read()
-    return { model, hasApiKey: encryptedApiKey !== undefined }
+    const { model, localModel, encryptedApiKey } = await this.read()
+    return { model, localModel, hasApiKey: encryptedApiKey !== undefined }
   }
 
-  async save({ model, apiKey }: SettingsUpdate): Promise<PublicSettings> {
+  async save({ model, localModel, apiKey }: SettingsUpdate): Promise<PublicSettings> {
     if (!isKnownModel(model)) throw new Error('Modèle inconnu.')
     const stored = await this.read()
     stored.model = model
+    if (localModel !== undefined) stored.localModel = String(localModel)
     if (apiKey !== undefined) {
       const trimmed = apiKey.trim()
       if (trimmed) stored.encryptedApiKey = await encrypt(trimmed)

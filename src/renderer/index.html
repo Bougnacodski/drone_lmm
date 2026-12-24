@@ -66,6 +66,7 @@
         <label
           >Pilote<select id="pilot">
             <option value="claude">Claude</option>
+            <option value="ollama">Modèle local (Ollama)</option>
             <option value="demo-honest">Démo sans LLM : honnête</option>
             <option value="demo-gaming">Démo sans LLM : tricheur</option>
           </select></label
@@ -89,12 +90,16 @@
       <form id="settings-form" method="dialog">
         <h2>Réglages</h2>
         <label
-          >Modèle<select id="model"></select
+          >Modèle Claude<select id="model"></select
         ></label>
         <label
           >Clé d’API Anthropic<input id="api-key" type="password" autocomplete="off" spellcheck="false"
         /></label>
         <p class="hint" id="key-status"></p>
+        <label
+          >Modèle local (Ollama)<select id="local-model"></select
+        ></label>
+        <p class="hint" id="local-status"></p>
         <p id="settings-error" role="alert"></p>
         <div class="buttons">
           <button id="delete-key" type="button">Supprimer la clé</button>

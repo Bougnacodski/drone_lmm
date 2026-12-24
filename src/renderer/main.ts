@@ -106,6 +106,7 @@ function handleEvent(event: FlightEvent): void {
 function setStatus(next: FlightStatus): void {
   status = next
   const active = status !== 'ended'
+  entries.classList.toggle('waiting', status === 'running')
   startButton.disabled = active
   mission.disabled = active
   pilot.disabled = active

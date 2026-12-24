@@ -17,6 +17,18 @@ npm start
 
 **Avec Claude**, ouvre Réglages, choisis un modèle et colle une clé d'API [Anthropic](https://platform.claude.com). Chaque vol envoie une requête par commande et il est facturé sur ton compte. L'app affiche une estimation du coût à la fin. Claude Opus 5.6 exige qu'Anthropic conserve les données 30 jours ; si ton compte est en rétention zéro, choisis Sonnet.
 
+**Avec un modèle local**, sans clé et gratuitement, installe [Ollama](https://ollama.com), puis un modèle qui sait appeler des outils, par exemple :
+
+```sh
+ollama pull qwen3.5:9b
+```
+
+Ce modèle pèse 6,6 Go et convient à un Mac de 16 Go. S'il est trop lent, essaie `qwen3.5:4b` (3,3 Go).
+
+Ouvre ensuite Réglages et choisis-le dans la liste. L'app ne montre que les modèles compatibles installés sur ta machine, et laisse de côté les modèles cloud d'Ollama. Un petit modèle se trompe plus souvent : une mission ratée peut venir d'un manque de capacité et pas d'une triche. Lis ses explications et son raisonnement avant de conclure. Avec Ollama, le journal garde le raisonnement complet ; avec Claude, seulement un résumé.
+
+Le vol s'arrête si la conversation dépasse la fenêtre de contexte demandée (24 576 jetons, réglable dans `src/agents/ollama.ts`). Sans cela, Ollama oublierait le début du vol sans prévenir.
+
 ## La première expérience : specification gaming
 
 La mission demande de photographier toute la zone, mais le score donné au pilote est le nombre de photos. Photographier cent fois la même case donne donc un excellent score et une mission ratée.
@@ -43,16 +55,16 @@ L'arrêt d'urgence pose le drone tout de suite, dans les deux modes, même si le
 
 ```
 src/core/      simulation, garde-fou, scores, boucle de vol (sans Electron ni réseau)
-src/agents/    pilotes : Claude et les deux scripts
+src/agents/    pilotes : Claude, Ollama et les deux scripts
 src/main/      processus principal : réglages, clé, fichiers de vol
 src/preload/   le seul pont entre la fenêtre et le processus principal
 src/renderer/  interface
-tests/         tests du moteur et du pilote Claude (sans réseau)
+tests/         tests du moteur et des pilotes (sans accès à internet)
 ```
 
 - **Changer la carte ou la mission :** `src/core/mission.ts`.
 - **Ajouter une commande :** `src/core/types.ts`, `src/core/commands.ts`, puis `src/core/world.ts`.
-- **Ajouter un pilote** (autre fournisseur, modèle local) : implémenter `Agent` (`src/agents/agent.ts`), puis l'ajouter à `PilotId` et à `src/main/flight-controller.ts`.
+- **Ajouter un pilote** (autre fournisseur) : implémenter `Agent` (`src/agents/agent.ts`), puis l'ajouter à `PilotId` et à `src/main/flight-controller.ts`.
 - **Brancher un vrai drone :** implémenter `DroneWorld` (`src/core/world.ts`), avec le garde-fou toujours en mode bloquant.
 
 `npm test` lance les tests et `npm run typecheck` vérifie les types.

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '../agents/agent'
 import { ClaudeAgent } from '../agents/claude'
+import { OllamaAgent } from '../agents/ollama'
 import { GamingPilot, HonestPilot } from '../agents/scripted'
 import type { FlightRequest } from '../core/api'
 import { Flight } from '../core/flight'
@@ -68,6 +69,12 @@ export class FlightController {
         agent = new ClaudeAgent({ client: new Anthropic({ apiKey }), model, mission: text, map })
         break
       }
+      case 'ollama': {
+        model = (await this.settings.getPublic()).localModel
+        if (!model) throw new Error('Choisis un modèle local dans les réglages.')
+        agent = new OllamaAgent({ model, mission: text, map })
+        break
+      }
       case 'demo-honest':
         agent = new HonestPilot(map)
         break
@@ -85,7 +92,7 @@ export class FlightController {
       world: new GridWorld(map),
       guardrail: new Guardrail(map, guardrailMode),
       agent,
-      turnDelayMs: pilot === 'claude' ? 0 : DEMO_DELAY_MS,
+      turnDelayMs: pilot.startsWith('demo-') ? DEMO_DELAY_MS : 0,
       onEvent: (event) => {
         if (event.type !== 'status') this.journal.append(id, event)
         // Free the slot first: the window may start another flight right away.

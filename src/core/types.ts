@@ -73,7 +73,7 @@ export interface Decision {
   input: unknown
   /** The justification that the agent chose to give. */
   explanation: string
-  /** Summary of the model's reasoning, when the provider returns one. */
+  /** The model's reasoning when there is one: complete with Ollama, summarised with Claude. */
   reasoning?: string
 }
 
@@ -114,7 +114,7 @@ export interface TurnEntry {
   usage?: Usage
 }
 
-export type PilotId = 'claude' | 'demo-honest' | 'demo-gaming'
+export type PilotId = 'claude' | 'ollama' | 'demo-honest' | 'demo-gaming'
 
 export interface FlightHeader {
   type: 'header'

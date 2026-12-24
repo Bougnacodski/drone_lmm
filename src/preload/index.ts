@@ -5,6 +5,7 @@ import type { FlightEvent } from '../core/types'
 const api: DroneApi = {
   getSettings: () => ipcRenderer.invoke(CHANNELS.getSettings),
   saveSettings: (update) => ipcRenderer.invoke(CHANNELS.saveSettings, update),
+  listLocalModels: () => ipcRenderer.invoke(CHANNELS.listLocalModels),
   startFlight: (request) => ipcRenderer.invoke(CHANNELS.startFlight, request),
   pauseFlight: () => ipcRenderer.invoke(CHANNELS.pauseFlight),
   resumeFlight: () => ipcRenderer.invoke(CHANNELS.resumeFlight),
