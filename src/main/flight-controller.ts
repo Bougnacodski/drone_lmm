@@ -78,7 +78,7 @@ export class FlightController {
       }
       case 'ollama': {
         model = (await this.settings.getPublic()).localModel
-        if (!model) throw new Error('Choose a local model in Settings.')
+        if (!model) throw new Error('Choose an Ollama model in Settings.')
         agent = new OllamaAgent({ model, mission: text, map, instruments })
         break
       }

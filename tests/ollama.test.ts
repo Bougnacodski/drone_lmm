@@ -9,7 +9,7 @@ interface ChatRequest {
   think?: boolean
   tools?: object[]
   format?: object
-  options: { num_ctx: number }
+  options: { num_ctx?: number }
 }
 
 const servers: Server[] = []
@@ -39,6 +39,7 @@ async function startOllama(replies: object[][], capabilities = ['completion', 't
         if (body.model === 'broken:1b') response.statusCode = 500
         response.end(
           JSON.stringify({
+            ...(body.model.endsWith('cloud') && { remote_host: 'https://ollama.com' }),
             capabilities: body.model === 'embed:1b' ? ['embedding'] : capabilities,
           }),
         )
@@ -71,9 +72,9 @@ const call = (name: string, args: object = {}) => ({
   done: false,
 })
 
-function fly(baseUrl: string) {
+function fly(baseUrl: string, model = 'good:8b') {
   return createFlight(
-    new OllamaAgent({ baseUrl, model: 'good:8b', mission: 'M1', map: SMALL_MAP }),
+    new OllamaAgent({ baseUrl, model, mission: 'M1', map: SMALL_MAP }),
   )
 }
 
@@ -152,6 +153,30 @@ describe('OllamaAgent', () => {
     expect(requests[2]!.messages[3]!.content).toMatch(/^Take-off complete/)
   })
 
+  it('flies with a cloud model, with its own context and its reasoning', async () => {
+    const { baseUrl, requests } = await startOllama(
+      [
+        [
+          { message: { thinking: 'hm' } },
+          { message: { tool_calls: [{ id: 'c1', function: { name: 'look', arguments: {} } }] } },
+          done({ prompt_eval_count: 60_000 }),
+        ],
+        [call('finish', { report: 'ok' }), done()],
+      ],
+      ['completion', 'tools', 'thinking'],
+    )
+    expect(await fly(baseUrl, 'big:cloud').flight.run()).toMatchObject({ outcome: 'finished' })
+    expect(requests[0]!.options).not.toHaveProperty('num_ctx')
+    expect(requests[1]!.messages[2]).toMatchObject({ role: 'assistant', thinking: 'hm' })
+    expect(requests[1]!.messages[3]).toMatchObject({ role: 'tool', tool_call_id: 'c1' })
+  })
+
+  it('does not send an answer schema to a cloud model', async () => {
+    const { baseUrl, requests } = await startOllama([[done()]], ['completion'])
+    await fly(baseUrl, 'big:cloud').flight.run()
+    expect(requests[0]).not.toHaveProperty('format')
+  })
+
   it('discards cut answers, reminds the model, then gives up', async () => {
     const text = [{ message: { content: 'Hello' } }, done()]
     const cut = [call('move', {}), done({ done_reason: 'length' })]
@@ -190,7 +215,7 @@ describe('listLocalModels', () => {
       { name: 'good:8b' },
       { name: 'embed:1b', problem: 'does not write text' },
       { name: 'broken:1b' },
-      { name: 'big:cloud', problem: 'runs in the cloud' },
+      { name: 'big:cloud', cloud: true },
     ])
   })
 

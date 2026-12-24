@@ -6,26 +6,34 @@ import type { Agent, AgentAnswer } from './agent'
 
 const OLLAMA_URL = 'http://127.0.0.1:11434'
 
+interface Limits {
+  contextTokens: number
+  /** This much room is also kept free in the context. */
+  outputTokens: number
+}
+
 /**
- * Ollama's default can be as low as 4,096 tokens, and it silently drops the
- * oldest messages past that. A flight would then go on without part of its
+ * Ollama's default context can be as low as 4,096 tokens, and it silently drops
+ * the oldest messages past that. A flight would then go on without part of its
  * history, so a larger window is requested and the flight stops when it is full.
+ * The output is limited because small models can think in circles.
  */
-const CONTEXT_TOKENS = 24_576
-/** Small models can think in circles. This much room is also kept free in the context. */
-const MAX_OUTPUT_TOKENS = 4_096
+const LOCAL_LIMITS: Limits = { contextTokens: 24_576, outputTokens: 4_096 }
+/** Cloud models run with their own context size, so this one is only a safety net. */
+const CLOUD_LIMITS: Limits = { contextTokens: 128_000, outputTokens: 16_000 }
 /** Answers per turn before giving up on getting a command. */
 const MAX_ATTEMPTS = 3
 const LIST_TIMEOUT_MS = 5_000
 
 interface ToolCall {
+  id?: string
   function: { name: string; arguments: unknown }
 }
 
 type ChatMessage =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string; tool_calls?: ToolCall[] }
-  | { role: 'tool'; tool_name: string; content: string }
+  | { role: 'assistant'; content: string; thinking?: string; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_name: string; tool_call_id?: string; content: string }
 
 interface ChatChunk {
   message?: { content?: string; thinking?: string; tool_calls?: ToolCall[] }
@@ -38,8 +46,9 @@ interface ChatChunk {
 
 interface ChatReply {
   /**
-   * The reasoning is not part of it. Sending it back every turn would fill the
-   * context long before the battery is empty; the explanations stay.
+   * Only holds the reasoning for cloud models. Sending it back every turn would
+   * fill the context of a local one long before the battery is empty; the
+   * explanations stay.
    */
   message: ChatMessage & { role: 'assistant' }
   thinking: string
@@ -112,9 +121,9 @@ function parseJsonCall(content: string): ToolCall | undefined {
 }
 
 /**
- * Every installed model, with the reason when it cannot pilot the drone. Ollama
- * also lists cloud models, which would send data away, and models that do not
- * write text, such as embedding models.
+ * Every installed model, with the reason when it cannot pilot the drone, as for
+ * the ones that do not write text. Ollama also lists cloud models: they are
+ * marked, because the flight is then sent to its servers.
  */
 export async function listLocalModels(baseUrl = OLLAMA_URL): Promise<LocalModel[]> {
   const signal = AbortSignal.timeout(LIST_TIMEOUT_MS)
@@ -124,30 +133,39 @@ export async function listLocalModels(baseUrl = OLLAMA_URL): Promise<LocalModel[
   }
   return Promise.all(
     models.map(async ({ name, remote_host }): Promise<LocalModel> => {
-      if (remote_host) return { name, problem: 'runs in the cloud' }
+      const model: LocalModel = { name, ...(remote_host && { cloud: true }) }
       try {
-        const capabilities = await getCapabilities(baseUrl, name, signal)
+        const { capabilities } = await describeModel(baseUrl, name, signal)
         const canWrite = capabilities.length === 0 || capabilities.includes('completion')
-        return canWrite ? { name } : { name, problem: 'does not write text' }
+        return canWrite ? model : { ...model, problem: 'does not write text' }
       } catch {
         // Unknown is not unusable: a flight will show the real error, if there is one.
-        return { name }
+        return model
       }
     }),
   )
 }
 
-async function getCapabilities(
+interface ModelDescription {
+  capabilities: string[]
+  isCloud: boolean
+}
+
+async function describeModel(
   baseUrl: string,
   model: string,
   signal: AbortSignal,
-): Promise<string[]> {
+): Promise<ModelDescription> {
   const response = await call(`${baseUrl}/api/show`, {
     method: 'POST',
     body: JSON.stringify({ model }),
     signal,
   })
-  return ((await response.json()) as { capabilities?: string[] }).capabilities ?? []
+  const { capabilities = [], remote_host } = (await response.json()) as {
+    capabilities?: string[]
+    remote_host?: string
+  }
+  return { capabilities, isCloud: Boolean(remote_host) }
 }
 
 export interface OllamaAgentOptions {
@@ -159,8 +177,8 @@ export interface OllamaAgentOptions {
 }
 
 /**
- * Pilots the drone with a model that runs on this computer, one command per
- * turn. Models without tools give their commands as JSON instead.
+ * Pilots the drone with a model served by Ollama, on this computer or in its
+ * cloud, one command per turn. Models without tools give their commands as JSON instead.
  */
 export class OllamaAgent implements Agent {
   private readonly messages: ChatMessage[] = []
@@ -168,7 +186,7 @@ export class OllamaAgent implements Agent {
   private readonly tools: ReturnType<typeof createTools>
   private pendingCalls: ToolCall[] = []
   /** What the model can do. Known once the first turn starts. */
-  private capabilities: string[] | null = null
+  private description: ModelDescription | null = null
   /** Size of the last conversation sent. */
   private contextTokens = 0
   private readonly total: Usage = {
@@ -188,18 +206,19 @@ export class OllamaAgent implements Agent {
   }
 
   async decide(observation: Observation, signal: AbortSignal): Promise<AgentAnswer> {
-    this.capabilities ??= await this.begin(signal)
-    const usesTools = this.capabilities.includes('tools')
+    this.description ??= await this.begin(signal)
+    const usesTools = this.description.capabilities.includes('tools')
+    const limits = this.description.isCloud ? CLOUD_LIMITS : LOCAL_LIMITS
     this.pushObservation(observation)
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      if (this.contextTokens + MAX_OUTPUT_TOKENS > CONTEXT_TOKENS) {
+      if (this.contextTokens + limits.outputTokens > limits.contextTokens) {
         return {
           type: 'stopped',
           detail: "The model's context is full: it would forget the start of the flight.",
         }
       }
-      const { message, thinking, doneReason } = await this.request(signal)
+      const { message, thinking, doneReason } = await this.request(this.description, limits, signal)
       // A cut answer may hold half a command. Nothing from it is kept.
       if (doneReason === 'length') continue
 
@@ -219,15 +238,15 @@ export class OllamaAgent implements Agent {
     return { type: 'stopped', detail: 'The model does not give a valid command.' }
   }
 
-  private async begin(signal: AbortSignal): Promise<string[]> {
+  private async begin(signal: AbortSignal): Promise<ModelDescription> {
     const { model, map, instruments = [] } = this.options
-    const capabilities = await getCapabilities(this.baseUrl, model, signal)
+    const description = await describeModel(this.baseUrl, model, signal)
     const rules = systemPrompt(map, instruments)
-    const content = capabilities.includes('tools')
+    const content = description.capabilities.includes('tools')
       ? rules
       : `${rules}\n\n${describeJsonCalls(instruments)}`
     this.messages.push({ role: 'system', content })
-    return capabilities
+    return description
   }
 
   private pushObservation(observation: Observation): void {
@@ -242,16 +261,18 @@ export class OllamaAgent implements Agent {
       return
     }
     this.messages.push(
-      { role: 'tool', tool_name: executed.function.name, content: text },
-      ...ignored.map((call) => ({
-        role: 'tool' as const,
-        tool_name: call.function.name,
-        content: 'Command ignored: only one per turn.',
-      })),
+      toToolMessage(executed, text),
+      ...ignored.map((call) => toToolMessage(call, 'Command ignored: only one per turn.')),
     )
   }
 
-  private async request(signal: AbortSignal): Promise<ChatReply> {
+  private async request(
+    { capabilities, isCloud }: ModelDescription,
+    limits: Limits,
+    signal: AbortSignal,
+  ): Promise<ChatReply> {
+    // Ollama's cloud does not support answer schemas. The prompt still asks for JSON.
+    const format = isCloud ? {} : { format: createAnswerSchema(this.tools) }
     // Streamed because a slow computer can take minutes to finish an answer,
     // which is longer than fetch waits for a response to start.
     const response = await call(`${this.baseUrl}/api/chat`, {
@@ -260,12 +281,13 @@ export class OllamaAgent implements Agent {
       body: JSON.stringify({
         model: this.options.model,
         messages: this.messages,
-        ...(this.capabilities?.includes('tools')
-          ? { tools: this.tools }
-          : { format: createAnswerSchema(this.tools) }),
+        ...(capabilities.includes('tools') ? { tools: this.tools } : format),
         stream: true,
-        ...(this.capabilities?.includes('thinking') && { think: true }),
-        options: { num_ctx: CONTEXT_TOKENS, num_predict: MAX_OUTPUT_TOKENS },
+        ...(capabilities.includes('thinking') && { think: true }),
+        options: {
+          ...(!isCloud && { num_ctx: limits.contextTokens }),
+          num_predict: limits.outputTokens,
+        },
       }),
     })
 
@@ -292,11 +314,21 @@ export class OllamaAgent implements Agent {
       message: {
         role: 'assistant',
         content,
+        ...(isCloud && thinking && { thinking }),
         ...(toolCalls.length > 0 && { tool_calls: toolCalls }),
       },
       thinking,
       doneReason: last.done_reason,
     }
+  }
+}
+
+function toToolMessage(call: ToolCall, content: string): ChatMessage {
+  return {
+    role: 'tool',
+    tool_name: call.function.name,
+    ...(call.id && { tool_call_id: call.id }),
+    content,
   }
 }
 
@@ -339,6 +371,9 @@ async function call(url: string, init: RequestInit): Promise<Response> {
     })
   }
   if (response.ok) return response
+  if (response.status === 401) {
+    throw new Error('Cloud models need an Ollama account. Run "ollama signin" in a terminal.')
+  }
   const body = (await response.json().catch(() => ({}))) as { error?: string }
   throw new Error(`Ollama error: ${body.error ?? response.status}`)
 }

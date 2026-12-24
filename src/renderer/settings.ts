@@ -15,30 +15,42 @@ export function setUpSettings(): void {
 
   model.append(...MODELS.map(({ id, label }) => createOption(id, label)))
 
+  let cloudModels = new Set<string>()
+
+  function describeSelection(): void {
+    if (!localModel.value) localStatus.textContent = 'Choose a model.'
+    else if (cloudModels.has(localModel.value)) {
+      localStatus.textContent =
+        "This model runs on Ollama's servers: the whole flight is sent there. It needs an Ollama account, and its limits or prices apply."
+    } else localStatus.textContent = 'Free, no key needed. Nothing leaves your computer.'
+  }
+
   /** Ollama may be closed or slow, so this never holds up the rest of the dialog. */
   async function refreshLocalModels(selected: string | undefined): Promise<void> {
     const show = (models: LocalModel[], status: string): void => {
       localModel.replaceChildren(
-        ...models.map(({ name, problem }) => {
-          const option = createOption(name, problem ? `${name} (${problem})` : name)
+        ...models.map(({ name, cloud, problem }) => {
+          const remark = problem ?? (cloud ? 'cloud' : undefined)
+          const option = createOption(name, remark ? `${name} (${remark})` : name)
           option.disabled = problem !== undefined
           return option
         }),
       )
       const usable = models.filter(({ problem }) => problem === undefined)
       localModel.disabled = usable.length === 0
-      localModel.value = (usable.find(({ name }) => name === selected) ?? usable[0])?.name ?? ''
+      // Never falls back to a cloud model: sending data away has to be a choice.
+      const shown =
+        usable.find(({ name }) => name === selected) ?? usable.find(({ cloud }) => !cloud)
+      localModel.value = shown?.name ?? ''
+      cloudModels = new Set(usable.filter(({ cloud }) => cloud).map(({ name }) => name))
       localStatus.textContent = status
+      if (usable.length > 0) describeSelection()
     }
     localHelp.hidden = true
     show([], 'Looking for installed models…')
     try {
       const models = await window.drone.listLocalModels()
-      const canFly = models.some(({ problem }) => problem === undefined)
-      show(
-        models,
-        canFly ? 'Free, no key needed. Nothing leaves your computer.' : 'No compatible model.',
-      )
+      show(models, 'No compatible model.')
       localHelp.hidden = false
     } catch (cause) {
       show([], errorMessage(cause))
@@ -68,6 +80,7 @@ export function setUpSettings(): void {
     }
   }
 
+  localModel.addEventListener('change', describeSelection)
   byId('open-settings').addEventListener('click', () => void open())
   byId('cancel-settings').addEventListener('click', () => dialog.close())
   deleteKey.addEventListener('click', () => void save({ model: model.value, apiKey: '' }))

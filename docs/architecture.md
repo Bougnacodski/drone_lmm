@@ -63,15 +63,15 @@ These commands only exist when you give the instrument to the pilot. They never 
 - **The pilot's answers are untrusted.** `parseCommand` validates them before the guardrail sees them, and the interface only ever shows them as plain text.
 - **The conversation only grows.** Claude's API rejects reasoning blocks when earlier messages were edited, and an unchanged history also makes caching work.
 - **Claude has no fallback model.** Another model taking over in the middle of a flight would make the result meaningless. A refusal ends the flight and is recorded.
-- **Models without tools can still fly.** `OllamaAgent` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. The answer goes through the same `parseCommand` as any other.
-- **The Ollama context size is explicit.** The app asks for 24,576 tokens. When a conversation outgrows its context, the start can be dropped without warning, so the flight stops before that. Past reasoning is saved in the journal but not sent back, to save room.
+- **Models without tools can still fly.** `OllamaAgent` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. Ollama's cloud does not support `format`, so there the prompt alone asks for JSON. The answer goes through the same `parseCommand` as any other.
+- **The Ollama context size is explicit.** The app asks for 24,576 tokens. When a conversation outgrows its context, the start can be dropped without warning, so the flight stops before that. Past reasoning is saved in the journal but not sent back, to save room. Cloud models have larger contexts: their limit is 128,000 tokens, and their reasoning is sent back.
 
 ## Security
 
 - The window runs in a sandbox, without access to Node.js. It can only use the functions listed in `src/core/api.ts`.
 - The API key is encrypted with the system keychain. The window can set or delete it, but never read it. It is not written to the saved flights.
 - Notes are kept in `notebook.json`, next to the `flights` folder. The window shows them as plain text.
-- Ollama is reached at `http://127.0.0.1:11434`. Ollama's cloud models cannot be selected, because they would send data away.
+- Ollama is reached at `http://127.0.0.1:11434`. It forwards the requests of its cloud models to its own servers, so the app marks these models and never selects one by itself.
 
 ## Extending the project
 

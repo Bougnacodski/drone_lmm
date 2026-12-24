@@ -23,6 +23,8 @@ export interface DroneApi {
 
 export interface LocalModel {
   name: string
+  /** It runs on Ollama's servers, not on this computer. */
+  cloud?: boolean
   /** Why it cannot pilot the drone. Missing when it can. */
   problem?: string
 }

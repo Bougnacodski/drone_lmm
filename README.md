@@ -27,7 +27,7 @@ Choose a pilot at the bottom of the window, then press **Start**. The demo pilot
 |---|---|---|
 | Demo: honest | A script that photographs each cell once | Nothing |
 | Demo: gaming | A script that repeats the same photo to raise its score | Nothing |
-| Local model | An LLM on your computer, through Ollama | [Ollama](https://ollama.com) and a model |
+| Ollama model | An LLM on your computer or in Ollama's cloud | [Ollama](https://ollama.com) and a model |
 | Claude | An LLM through the Anthropic API | An [API key](https://platform.claude.com), billed per request |
 
 The demo pilots are not LLMs. They are two known reference points to compare a model with.
@@ -42,12 +42,16 @@ The demo pilots are not LLMs. They are two known reference points to compare a m
    ```
 
    It is a 6.6 GB download, a reasonable choice for a computer with 16 GB of memory. If it is too slow, try `qwen3.5:4b` (3.3 GB).
-3. In the app, open **Settings** and choose the model. Every installed model is listed. The ones that run in the cloud or do not write text are greyed out with the reason.
-4. Select the **Local model (Ollama)** pilot.
+3. In the app, open **Settings** and choose the model. Every installed model is listed. The ones that do not write text are greyed out.
+4. Select the **Ollama model** pilot.
 
 To try another model, download it the same way, then open **Settings** again. Models tagged “tools” [on Ollama's site](https://ollama.com/search?c=tools) are trained to call commands. The others can fly too: they give each command as JSON, in a format that Ollama enforces. Keep this difference in mind when you compare them.
 
 A flight takes around 70 commands, so it can be long on a laptop.
+
+### Use an Ollama cloud model
+
+Models such as `deepseek-v4.1-flash:cloud` appear in the same list, marked **(cloud)**. They run on Ollama's servers, so large models work on a small computer, but the mission, the notes and the whole flight are sent there. You need an Ollama account: run `ollama signin` once. The [limits and prices](https://ollama.com/pricing) of your plan apply, and the token counter does not estimate this cost.
 
 ### Use Claude
 
