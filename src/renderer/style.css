@@ -498,7 +498,7 @@ label {
   font-size: 12px;
 }
 
-label :is(select, input:not([type='checkbox']), textarea) {
+label :is(select, input:not([type='checkbox'], [type='radio']), textarea) {
   color: var(--text);
   font-size: 14px;
   width: 100%;
@@ -575,9 +575,14 @@ dialog::backdrop {
   background: rgb(0 0 0 / 45%);
 }
 
-#settings-form {
+#settings-form,
+.provider {
   display: grid;
   gap: 14px;
+}
+
+.provider[hidden] {
+  display: none;
 }
 
 #settings-form .buttons {

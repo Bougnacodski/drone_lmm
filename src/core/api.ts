@@ -1,5 +1,5 @@
 import type { Note } from './memory'
-import type { FlightEvent, GuardrailMode, InstrumentId, JournalLine, PilotId } from './types'
+import type { FlightEvent, GuardrailMode, InstrumentId, JournalLine, PilotId, Provider } from './types'
 
 /** What the window may ask of the main process. The API key only travels one way. */
 export interface DroneApi {
@@ -30,12 +30,14 @@ export interface LocalModel {
 }
 
 export interface PublicSettings {
+  provider: Provider
   hasApiKey: boolean
   model: string
   localModel?: string
 }
 
 export interface SettingsUpdate {
+  provider: Provider
   model: string
   /** undefined keeps the stored choice. */
   localModel?: string

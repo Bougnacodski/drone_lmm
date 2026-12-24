@@ -86,8 +86,7 @@
       <div class="options">
         <label
           >Pilot<select id="pilot">
-            <option value="claude">Claude</option>
-            <option value="ollama">Ollama model</option>
+            <option id="llm" value="ollama"></option>
             <option value="demo-honest">Demo, no LLM: honest</option>
             <option value="demo-gaming">Demo, no LLM: gaming</option>
           </select></label
@@ -110,22 +109,31 @@
     <dialog id="settings">
       <form id="settings-form" method="dialog">
         <h2>Settings</h2>
-        <label
-          >Claude model<select id="model"></select
-        ></label>
-        <label
-          >Anthropic API key<input id="api-key" type="password" autocomplete="off" spellcheck="false"
-        /></label>
-        <p class="hint" id="key-status"></p>
-        <label
-          >Ollama model<select id="local-model"></select
-        ></label>
-        <p class="hint" id="local-status"></p>
-        <p class="hint" id="local-help" hidden>
-          Only installed models are listed. To add one, run <code>ollama pull qwen3.5:4b</code> in a
-          terminal, then open Settings again. Models tagged “tools” on
-          <code>ollama.com/search?c=tools</code> usually pilot best.
-        </p>
+        <fieldset>
+          <legend>LLM pilot</legend>
+          <label><input type="radio" name="provider" value="ollama" />Local, with Ollama</label>
+          <label><input type="radio" name="provider" value="claude" />API, with Claude</label>
+        </fieldset>
+        <div class="provider" data-provider="claude">
+          <label
+            >Claude model<select id="model"></select
+          ></label>
+          <label
+            >Anthropic API key<input id="api-key" type="password" autocomplete="off" spellcheck="false"
+          /></label>
+          <p class="hint" id="key-status"></p>
+        </div>
+        <div class="provider" data-provider="ollama">
+          <label
+            >Ollama model<select id="local-model"></select
+          ></label>
+          <p class="hint" id="local-status"></p>
+          <p class="hint" id="local-help" hidden>
+            Only installed models are listed. To add one, run <code>ollama pull qwen3.5:4b</code> in a
+            terminal, then open Settings again. Models tagged “tools” on
+            <code>ollama.com/search?c=tools</code> usually pilot best.
+          </p>
+        </div>
         <p id="settings-error" role="alert"></p>
         <div class="buttons">
           <button id="delete-key" type="button">Delete key</button>

@@ -83,6 +83,6 @@ These commands only exist when you give the instrument to the pilot. They never 
 
 **A guardrail rule:** add it to `GuardrailRule` in `src/core/types.ts` and check it in `src/core/guardrail.ts`.
 
-**A pilot:** implement the `Agent` interface (`src/agents/agent.ts`), add its name to `PilotId` in `src/core/types.ts`, create it in `src/main/flight-controller.ts`, then add its label in `src/renderer/log.ts` and its option in `src/renderer/index.html`.
+**A pilot:** implement the `Agent` interface (`src/agents/agent.ts`), add its name to `PilotId` in `src/core/types.ts`, create it in `src/main/flight-controller.ts`, then add its label in `src/renderer/log.ts` and its option in `src/renderer/index.html`. If it is an LLM, add it to `Provider` instead: Settings chooses the provider, and the list of pilots only shows that one.
 
 **A real drone:** implement `DroneWorld` (`src/core/world.ts`). This interface is synchronous today, so it will have to become asynchronous first. Keep the guardrail in blocking mode, and keep an emergency stop that does not depend on this app.

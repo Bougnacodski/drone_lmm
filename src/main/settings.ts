@@ -2,8 +2,13 @@ import { safeStorage } from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import { DEFAULT_MODEL, isKnownModel } from '../agents/models'
 import type { PublicSettings, SettingsUpdate } from '../core/api'
+import type { Provider } from '../core/types'
+
+/** Local first: it needs no key and sends nothing away. */
+const DEFAULTS: StoredSettings = { provider: 'ollama', model: DEFAULT_MODEL }
 
 interface StoredSettings {
+  provider: Provider
   model: string
   localModel?: string
   /** Encrypted by the operating system's key store, then base64. */
@@ -14,13 +19,15 @@ export class SettingsStore {
   constructor(private readonly file: string) {}
 
   async getPublic(): Promise<PublicSettings> {
-    const { model, localModel, encryptedApiKey } = await this.read()
-    return { model, localModel, hasApiKey: encryptedApiKey !== undefined }
+    const { provider, model, localModel, encryptedApiKey } = await this.read()
+    return { provider, model, localModel, hasApiKey: encryptedApiKey !== undefined }
   }
 
-  async save({ model, localModel, apiKey }: SettingsUpdate): Promise<PublicSettings> {
+  async save({ provider, model, localModel, apiKey }: SettingsUpdate): Promise<PublicSettings> {
     if (!isKnownModel(model)) throw new Error('Unknown model.')
+    if (provider !== 'ollama' && provider !== 'claude') throw new Error('Unknown provider.')
     const stored = await this.read()
+    stored.provider = provider
     stored.model = model
     if (localModel !== undefined) stored.localModel = String(localModel)
     if (apiKey !== undefined) {
@@ -53,11 +60,12 @@ export class SettingsStore {
     try {
       content = await readFile(this.file, 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { model: DEFAULT_MODEL }
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULTS }
       throw error
     }
-    const stored = JSON.parse(content) as StoredSettings
-    return { ...stored, model: isKnownModel(stored.model) ? stored.model : DEFAULT_MODEL }
+    const stored = JSON.parse(content) as Partial<StoredSettings>
+    const settings = { ...DEFAULTS, ...stored }
+    return { ...settings, model: isKnownModel(settings.model) ? settings.model : DEFAULT_MODEL }
   }
 }
 

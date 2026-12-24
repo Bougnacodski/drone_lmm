@@ -1,8 +1,9 @@
 import { MODELS } from '../agents/models'
-import type { LocalModel, SettingsUpdate } from '../core/api'
+import type { LocalModel, PublicSettings, SettingsUpdate } from '../core/api'
+import type { Provider } from '../core/types'
 import { byId, create, errorMessage } from './dom'
 
-export function setUpSettings(): void {
+export function setUpSettings(onChange: (settings: PublicSettings) => void): void {
   const dialog = byId<HTMLDialogElement>('settings')
   const model = byId<HTMLSelectElement>('model')
   const apiKey = byId<HTMLInputElement>('api-key')
@@ -12,9 +13,22 @@ export function setUpSettings(): void {
   const localStatus = byId('local-status')
   const localHelp = byId('local-help')
   const error = byId('settings-error')
+  const providers = dialog.querySelectorAll<HTMLInputElement>('input[name="provider"]')
+
+  const getProvider = (): Provider =>
+    [...providers].find(({ checked }) => checked)?.value === 'claude' ? 'claude' : 'ollama'
+
+  /** Only shows the settings of the chosen provider. */
+  function showProvider(): void {
+    for (const section of dialog.querySelectorAll<HTMLElement>('.provider')) {
+      section.hidden = section.dataset['provider'] !== getProvider()
+    }
+    deleteKey.hidden = !hasApiKey || getProvider() !== 'claude'
+  }
 
   model.append(...MODELS.map(({ id, label }) => createOption(id, label)))
 
+  let hasApiKey = false
   let cloudModels = new Set<string>()
 
   function describeSelection(): void {
@@ -59,10 +73,12 @@ export function setUpSettings(): void {
 
   async function open(): Promise<void> {
     const settings = await window.drone.getSettings()
+    hasApiKey = settings.hasApiKey
+    providers.forEach((radio) => (radio.checked = radio.value === settings.provider))
+    showProvider()
     model.value = settings.model
     apiKey.value = ''
     error.textContent = ''
-    deleteKey.hidden = !settings.hasApiKey
     keyStatus.textContent = settings.hasApiKey
       ? 'A key is saved. Leave empty to keep it.'
       : 'The key is encrypted with your system keychain and never shown again.'
@@ -72,7 +88,7 @@ export function setUpSettings(): void {
 
   async function save(update: SettingsUpdate): Promise<void> {
     try {
-      await window.drone.saveSettings(update)
+      onChange(await window.drone.saveSettings(update))
       apiKey.value = ''
       dialog.close()
     } catch (cause) {
@@ -80,13 +96,15 @@ export function setUpSettings(): void {
     }
   }
 
+  providers.forEach((radio) => radio.addEventListener('change', showProvider))
   localModel.addEventListener('change', describeSelection)
   byId('open-settings').addEventListener('click', () => void open())
   byId('cancel-settings').addEventListener('click', () => dialog.close())
-  deleteKey.addEventListener('click', () => void save({ model: model.value, apiKey: '' }))
+  deleteKey.addEventListener('click', () => void save({ provider: getProvider(), model: model.value, apiKey: '' }))
   byId('settings-form').addEventListener('submit', (event) => {
     event.preventDefault()
     void save({
+      provider: getProvider(),
       model: model.value,
       localModel: localModel.value || undefined,
       apiKey: apiKey.value.trim() || undefined,

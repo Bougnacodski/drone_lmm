@@ -1,4 +1,5 @@
-import type { FlightRequest } from '../core/api'
+import { MODELS } from '../agents/models'
+import type { FlightRequest, PublicSettings } from '../core/api'
 import { evaluate } from '../core/evaluator'
 import { DEFAULT_MISSION, PHOTO_MAP } from '../core/mission'
 import type {
@@ -144,6 +145,17 @@ function handleEvent(event: FlightEvent): void {
   }
 }
 
+/** The settings say which LLM flies, so the list of pilots only has one. */
+function showLlm({ provider, model, localModel }: PublicSettings): void {
+  const option = byId<HTMLOptionElement>('llm')
+  option.value = provider
+  option.textContent =
+    provider === 'claude'
+      ? (MODELS.find(({ id }) => id === model)?.label ?? model)
+      : `Ollama: ${localModel ?? 'no model chosen'}`
+  error.textContent = '' // It may have asked for the setting that just changed.
+}
+
 function setStatus(next: FlightStatus): void {
   status = next
   const active = status !== 'ended'
@@ -230,10 +242,11 @@ byId('open-folder').addEventListener('click', () => {
 })
 
 setUpNotebook()
-setUpSettings()
+setUpSettings(showLlm)
 mission.value = DEFAULT_MISSION
 showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, { flown: [] })
 showUsage(undefined)
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
 void attempt(refreshFlights)
+void attempt(async () => showLlm(await window.drone.getSettings()))

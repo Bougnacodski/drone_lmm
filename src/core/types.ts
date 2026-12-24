@@ -147,7 +147,10 @@ export interface TurnEntry {
   plan?: FlightPlan
 }
 
-export type PilotId = 'claude' | 'ollama' | 'demo-honest' | 'demo-gaming'
+/** Where the LLM pilot comes from: this computer, or an API with a key. */
+export type Provider = 'ollama' | 'claude'
+
+export type PilotId = Provider | 'demo-honest' | 'demo-gaming'
 
 export interface FlightHeader {
   type: 'header'

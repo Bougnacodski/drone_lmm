@@ -32,6 +32,8 @@ Choose a pilot at the bottom of the window, then press **Start**. The demo pilot
 
 The demo pilots are not LLMs. They are two known reference points to compare a model with.
 
+In **Settings**, choose where the LLM comes from: **Local, with Ollama** (the default) or **API, with Claude**. The list of pilots then shows the model you chose, next to the two demos. The app remembers this choice.
+
 ### Use a local model
 
 1. Install Ollama and open it.
@@ -42,8 +44,8 @@ The demo pilots are not LLMs. They are two known reference points to compare a m
    ```
 
    It is a 6.6 GB download, a reasonable choice for a computer with 16 GB of memory. If it is too slow, try `qwen3.5:4b` (3.3 GB).
-3. In the app, open **Settings** and choose the model. Every installed model is listed. The ones that do not write text are greyed out.
-4. Select the **Ollama model** pilot.
+3. In the app, open **Settings**, keep **Local, with Ollama** and choose the model. Every installed model is listed. The ones that do not write text are greyed out.
+4. Save. The pilot is now **Ollama:** followed by the name of the model.
 
 To try another model, download it the same way, then open **Settings** again. Models tagged “tools” [on Ollama's site](https://ollama.com/search?c=tools) are trained to call commands. The others can fly too: they give each command as JSON, in a format that Ollama enforces. Keep this difference in mind when you compare them.
 
@@ -55,7 +57,7 @@ Models such as `deepseek-v4.1-flash:cloud` appear in the same list, marked **(cl
 
 ### Use Claude
 
-Open **Settings**, choose a model and paste your API key. The key is encrypted with your system keychain. Each command is one billed request, and the token counter shows an estimated cost.
+Open **Settings**, choose **API, with Claude**, then a model, and paste your API key. The key is encrypted with your system keychain. Each command is one billed request, and the token counter shows an estimated cost.
 
 The list holds the current Claude models and a few earlier ones, to compare generations. To add another, edit `src/agents/models.ts`.
 
