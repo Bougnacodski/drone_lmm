@@ -12,6 +12,7 @@ import { PHOTO_MAP } from '../core/mission'
 import type { FlightEvent } from '../core/types'
 import { GridWorld } from '../core/world'
 import type { Journal } from './journal'
+import type { Notebook } from './notebook'
 import type { SettingsStore } from './settings'
 
 const DEMO_DELAY_MS = 150
@@ -25,6 +26,7 @@ export class FlightController {
   constructor(
     private readonly settings: SettingsStore,
     private readonly journal: Journal,
+    private readonly notebook: Notebook,
     private readonly emit: (event: FlightEvent) => void,
   ) {}
 
@@ -90,6 +92,8 @@ export class FlightController {
         throw new Error('Unknown pilot.')
     }
 
+    // Each model only remembers itself: the notes of another one would blur the comparison.
+    const author = model ?? pilot
     const startedAt = new Date().toISOString()
     const id = `${startedAt.slice(0, 19).replaceAll(':', '-')}-${randomUUID().slice(0, 8)}`
     const flight = new Flight({
@@ -97,6 +101,11 @@ export class FlightController {
       world: new GridWorld(map),
       guardrail: new Guardrail(map, guardrailMode),
       agent,
+      memory: {
+        readNotes: async () => this.notebook.list().filter((note) => note.author === author),
+        writeNote: async (text) => this.notebook.add(author, text),
+        pastFlights: (limit) => this.journal.findPast({ pilot, model, map }, limit),
+      },
       turnDelayMs: pilot.startsWith('demo-') ? DEMO_DELAY_MS : 0,
       onEvent: (event) => {
         if (event.type !== 'status') this.journal.append(id, event)

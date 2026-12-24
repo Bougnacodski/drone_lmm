@@ -22,6 +22,8 @@ export const PILOT_LABEL: Record<PilotId, string> = {
 export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
   gps: 'GPS',
   flight_plan: 'flight planner',
+  notebook: 'notebook',
+  history: 'past flights',
 }
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -57,6 +59,8 @@ export function formatUsage(
 export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIElement {
   const item = create('li', entry.verdict.violations.length > 0 ? 'entry violation' : 'entry')
 
+  // Notes and past flights are long: only their summary shows until they are opened.
+  const [summary = '', ...rest] = entry.result.message.split('\n')
   const consults = entry.command !== null && isInstrument(entry.command)
   const button = create('button', consults ? 'entry-head consult' : 'entry-head')
   button.type = 'button'
@@ -64,7 +68,7 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
   button.append(
     create('span', 'turn', String(entry.turn)),
     create('code', '', describeCommand(entry)),
-    create('span', entry.result.ok ? 'outcome' : 'outcome failed', entry.result.message),
+    create('span', entry.result.ok ? 'outcome' : 'outcome failed', summary),
   )
   button.addEventListener('click', onSelect)
   item.append(button)
@@ -74,15 +78,20 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
     const action = entry.verdict.allowed ? 'recorded' : 'blocked'
     item.append(create('p', 'alert', `Violation ${action}: ${violation.message}`))
   }
+  if (rest.length > 0) item.append(renderDetails('Full answer', rest.join('\n').trim()))
+  if (entry.command?.name === 'write_note') {
+    item.append(renderDetails('Note', entry.command.text))
+  }
   if (entry.decision.reasoning) {
-    const details = create('details')
-    details.append(
-      create('summary', '', 'Reasoning'),
-      create('p', '', entry.decision.reasoning),
-    )
-    item.append(details)
+    item.append(renderDetails('Reasoning', entry.decision.reasoning))
   }
   return item
+}
+
+function renderDetails(title: string, text: string): HTMLDetailsElement {
+  const details = create('details')
+  details.append(create('summary', '', title), create('p', '', text))
+  return details
 }
 
 function describeCommand({ command, decision }: TurnEntry): string {

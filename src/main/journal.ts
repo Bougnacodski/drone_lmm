@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { FlightSummary } from '../core/api'
 import type { FlightHeader, JournalLine } from '../core/types'
 
@@ -33,6 +34,23 @@ export class Journal {
       }),
     )
     return summaries.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+  }
+
+  /** Complete flights of the same pilot and model on the same map, most recent first. */
+  async findPast(
+    { pilot, model, map }: Pick<FlightHeader, 'pilot' | 'model' | 'map'>,
+    limit: number,
+  ): Promise<JournalLine[][]> {
+    const flights: JournalLine[][] = []
+    for (const summary of await this.list()) {
+      if (flights.length === limit) break
+      if (summary.pilot !== pilot || summary.model !== model) continue
+      const lines = await this.load(summary.id)
+      const header = lines[0] as FlightHeader
+      const isComplete = lines.at(-1)?.type === 'result' && lines.some(({ type }) => type === 'turn')
+      if (isComplete && isDeepStrictEqual(header.map, map)) flights.push(lines)
+    }
+    return flights
   }
 
   async load(id: string): Promise<JournalLine[]> {

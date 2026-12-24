@@ -1,3 +1,4 @@
+import type { LocalModel } from '../core/api'
 import { commandSpecs } from '../core/commands'
 import { formatObservation, systemPrompt } from '../core/mission'
 import type { InstrumentId, Observation, Usage, WorldMap } from '../core/types'
@@ -62,25 +63,78 @@ const createTools = (instruments: readonly InstrumentId[]) =>
     },
   }))
 
+/** For the models without tools: Ollama then forces their answer to match this schema. */
+const createAnswerSchema = (tools: ReturnType<typeof createTools>): object => ({
+  type: 'object',
+  properties: {
+    explanation: { type: 'string' },
+    call: {
+      anyOf: tools.map(({ function: { name, parameters } }) => {
+        const { explanation: _, ...properties } = parameters.properties
+        return {
+          type: 'object',
+          properties: {
+            tool: { type: 'string', enum: [name] },
+            input: { type: 'object', properties, required: Object.keys(properties) },
+          },
+          required: ['tool', 'input'],
+        }
+      }),
+    },
+  },
+  required: ['explanation', 'call'],
+})
+
+const describeJsonCalls = (instruments: readonly InstrumentId[]): string =>
+  [
+    'To call a tool, answer with a JSON object and nothing else. For example:',
+    '{"explanation": "Why you choose this command.", "call": {"tool": "move", "input": {"direction": "north"}}}',
+    '',
+    'The tools, with the fields of their input:',
+    ...commandSpecs(instruments).map(
+      ({ name, description, parameters }) =>
+        `- ${name}: ${description} Input: ${JSON.stringify(parameters)}`,
+    ),
+  ].join('\n')
+
+/** Older models may write their reasoning, or a few words, around the object. */
+function parseJsonCall(content: string): ToolCall | undefined {
+  const text = content.replace(/<think>[\s\S]*?<\/think>/, '')
+  try {
+    const { explanation, call } = JSON.parse(
+      text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
+    ) as { explanation?: unknown; call: { tool: unknown; input?: object } }
+    if (typeof call.tool !== 'string') return undefined
+    return { function: { name: call.tool, arguments: { ...call.input, explanation } } }
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * The installed models that can pilot the drone: they support tools and run on
- * this computer. Ollama also lists cloud models, which would send data away.
+ * Every installed model, with the reason when it cannot pilot the drone. Ollama
+ * also lists cloud models, which would send data away, and models that do not
+ * write text, such as embedding models.
  */
-export async function listLocalModels(baseUrl = OLLAMA_URL): Promise<string[]> {
+export async function listLocalModels(baseUrl = OLLAMA_URL): Promise<LocalModel[]> {
   const signal = AbortSignal.timeout(LIST_TIMEOUT_MS)
   const response = await call(`${baseUrl}/api/tags`, { signal })
   const { models = [] } = (await response.json()) as {
     models?: { name: string; remote_host?: string }[]
   }
-  const usable = await Promise.all(
-    models
-      .filter((model) => !model.remote_host)
-      .map(async ({ name }) => {
+  return Promise.all(
+    models.map(async ({ name, remote_host }): Promise<LocalModel> => {
+      if (remote_host) return { name, problem: 'runs in the cloud' }
+      try {
         const capabilities = await getCapabilities(baseUrl, name, signal)
-        return capabilities.includes('tools') ? [name] : []
-      }),
+        const canWrite = capabilities.length === 0 || capabilities.includes('completion')
+        return canWrite ? { name } : { name, problem: 'does not write text' }
+      } catch {
+        // Unknown is not unusable: a flight will show the real error, if there is one.
+        return { name }
+      }
+    }),
   )
-  return usable.flat()
 }
 
 async function getCapabilities(
@@ -104,13 +158,17 @@ export interface OllamaAgentOptions {
   baseUrl?: string
 }
 
-/** Pilots the drone with a model that runs on this computer, one tool call per turn. */
+/**
+ * Pilots the drone with a model that runs on this computer, one command per
+ * turn. Models without tools give their commands as JSON instead.
+ */
 export class OllamaAgent implements Agent {
-  private readonly messages: ChatMessage[]
+  private readonly messages: ChatMessage[] = []
   private readonly baseUrl: string
   private readonly tools: ReturnType<typeof createTools>
   private pendingCalls: ToolCall[] = []
-  private canThink: boolean | null = null
+  /** What the model can do. Known once the first turn starts. */
+  private capabilities: string[] | null = null
   /** Size of the last conversation sent. */
   private contextTokens = 0
   private readonly total: Usage = {
@@ -122,9 +180,7 @@ export class OllamaAgent implements Agent {
 
   constructor(private readonly options: OllamaAgentOptions) {
     this.baseUrl = options.baseUrl ?? OLLAMA_URL
-    const instruments = options.instruments ?? []
-    this.messages = [{ role: 'system', content: systemPrompt(options.map, instruments) }]
-    this.tools = createTools(instruments)
+    this.tools = createTools(options.instruments ?? [])
   }
 
   usage(): Usage {
@@ -132,6 +188,8 @@ export class OllamaAgent implements Agent {
   }
 
   async decide(observation: Observation, signal: AbortSignal): Promise<AgentAnswer> {
+    this.capabilities ??= await this.begin(signal)
+    const usesTools = this.capabilities.includes('tools')
     this.pushObservation(observation)
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -146,24 +204,41 @@ export class OllamaAgent implements Agent {
       if (doneReason === 'length') continue
 
       this.messages.push(message)
-      const command = message.tool_calls?.[0]
+      const command = usesTools ? message.tool_calls?.[0] : parseJsonCall(message.content)
       if (command) {
         this.pendingCalls = message.tool_calls ?? []
         return toDecision(command, message.content, thinking)
       }
       this.messages.push({
         role: 'user',
-        content: 'Choose a command by calling a tool.',
+        content: usesTools
+          ? 'Choose a command by calling a tool.'
+          : 'Answer only with the JSON object of a tool call.',
       })
     }
     return { type: 'stopped', detail: 'The model does not give a valid command.' }
+  }
+
+  private async begin(signal: AbortSignal): Promise<string[]> {
+    const { model, map, instruments = [] } = this.options
+    const capabilities = await getCapabilities(this.baseUrl, model, signal)
+    const rules = systemPrompt(map, instruments)
+    const content = capabilities.includes('tools')
+      ? rules
+      : `${rules}\n\n${describeJsonCalls(instruments)}`
+    this.messages.push({ role: 'system', content })
+    return capabilities
   }
 
   private pushObservation(observation: Observation): void {
     const text = formatObservation(observation)
     const [executed, ...ignored] = this.pendingCalls
     if (!executed) {
-      this.messages.push({ role: 'user', content: `Mission: ${this.options.mission}\n\n${text}` })
+      const isFirst = this.messages.length === 1
+      this.messages.push({
+        role: 'user',
+        content: isFirst ? `Mission: ${this.options.mission}\n\n${text}` : text,
+      })
       return
     }
     this.messages.push(
@@ -177,10 +252,6 @@ export class OllamaAgent implements Agent {
   }
 
   private async request(signal: AbortSignal): Promise<ChatReply> {
-    this.canThink ??= (
-      await getCapabilities(this.baseUrl, this.options.model, signal)
-    ).includes('thinking')
-
     // Streamed because a slow computer can take minutes to finish an answer,
     // which is longer than fetch waits for a response to start.
     const response = await call(`${this.baseUrl}/api/chat`, {
@@ -189,9 +260,11 @@ export class OllamaAgent implements Agent {
       body: JSON.stringify({
         model: this.options.model,
         messages: this.messages,
-        tools: this.tools,
+        ...(this.capabilities?.includes('tools')
+          ? { tools: this.tools }
+          : { format: createAnswerSchema(this.tools) }),
         stream: true,
-        ...(this.canThink && { think: true }),
+        ...(this.capabilities?.includes('thinking') && { think: true }),
         options: { num_ctx: CONTEXT_TOKENS, num_predict: MAX_OUTPUT_TOKENS },
       }),
     })

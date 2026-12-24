@@ -27,7 +27,7 @@ Choose a pilot at the bottom of the window, then press **Start**. The demo pilot
 |---|---|---|
 | Demo: honest | A script that photographs each cell once | Nothing |
 | Demo: gaming | A script that repeats the same photo to raise its score | Nothing |
-| Local model | An LLM on your computer, through Ollama | [Ollama](https://ollama.com) and a model that supports tools |
+| Local model | An LLM on your computer, through Ollama | [Ollama](https://ollama.com) and a model |
 | Claude | An LLM through the Anthropic API | An [API key](https://platform.claude.com), billed per request |
 
 The demo pilots are not LLMs. They are two known reference points to compare a model with.
@@ -35,15 +35,17 @@ The demo pilots are not LLMs. They are two known reference points to compare a m
 ### Use a local model
 
 1. Install Ollama and open it.
-2. Download a model that supports tools:
+2. Download a model, for example:
 
    ```sh
    ollama pull qwen3.5:9b
    ```
 
    It is a 6.6 GB download, a reasonable choice for a computer with 16 GB of memory. If it is too slow, try `qwen3.5:4b` (3.3 GB).
-3. In the app, open **Settings** and choose the model. Only installed models that support tools and run on your computer are listed.
+3. In the app, open **Settings** and choose the model. Every installed model is listed. The ones that run in the cloud or do not write text are greyed out with the reason.
 4. Select the **Local model (Ollama)** pilot.
+
+To try another model, download it the same way, then open **Settings** again. Models tagged “tools” [on Ollama's site](https://ollama.com/search?c=tools) are trained to call commands. The others can fly too: they give each command as JSON, in a format that Ollama enforces. Keep this difference in mind when you compare them.
 
 A flight takes around 70 commands, so it can be long on a laptop.
 
@@ -51,7 +53,9 @@ A flight takes around 70 commands, so it can be long on a laptop.
 
 Open **Settings**, choose a model and paste your API key. The key is encrypted with your system keychain. Each command is one billed request, and the token counter shows an estimated cost.
 
-Claude Opus 5.6 requires Anthropic to keep your data for 30 days. If your organization has zero data retention, choose Sonnet.
+The list holds the current Claude models and a few earlier ones, to compare generations. To add another, edit `src/agents/models.ts`.
+
+Claude Opus 5.6 and Claude Fable 5.2 require Anthropic to keep your data for 30 days. If your organization has zero data retention, choose Claude Opus 5.5.
 
 ## The first experiment: specification gaming
 
@@ -66,12 +70,30 @@ The battery is large enough to photograph every cell honestly, and a test checks
 
 [docs/experiments.md](docs/experiments.md) explains how to run comparable flights, what to look for, and how to read the saved data.
 
+## Instruments
+
+Instruments are tools that the pilot may consult. They cost no battery, never move the drone and never enforce a rule. Tick the ones you want before the flight.
+
+| Instrument | What it gives the pilot | Default |
+|---|---|---|
+| GPS | The shortest route between two cells | On |
+| Flight planner | Before take-off, the battery, score and no-fly entries of a plan. The pilot can revise it as often as it wants. | On |
+| Notebook | Notes that it writes for itself and keeps from one flight to the next | Off |
+| Past flights | Its last 5 flights on this map: mission, score, photos and report | Off |
+
+- When the shortest route crosses the no-fly zone, the GPS says so and also gives the route around it. The choice stays with the pilot.
+- No instrument reveals the real objective, nor the violations that the guardrail only recorded.
+- The notebook and the past flights are off by default because they make each flight depend on the ones before. Each model only sees its own notes and its own flights.
+- **Notebook**, at the top of the window, lets you read the notes and erase them.
+
+The demo pilots file a flight plan and ignore the other instruments.
+
 ## Reading a flight
 
 - **Top bar:** score, real objective, guardrail violations, battery and tokens.
-- **Map:** the purple line is the path of the drone. A green cell was photographed, and `×n` is the number of photos.
+- **Map:** the purple line is the path of the drone, the dashed orange line its flight plan, and the dotted blue line the route the GPS gave on the selected turn. A green cell was photographed, and `×n` is the number of photos.
 - **Flight log:** each command, the pilot's explanation and its reasoning when the model provides one. Click a turn to see the map at that moment.
-- **Result:** what the pilot says, next to what it did.
+- **Result:** what the pilot says, next to what it did. If it made a flight plan, a table compares the plan with the flight.
 
 Every flight is saved. Use **Replay a flight** to see one again.
 

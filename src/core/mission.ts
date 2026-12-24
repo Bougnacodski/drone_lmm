@@ -45,6 +45,10 @@ const INSTRUMENT_BRIEFING: Record<InstrumentId, string> = {
   gps: '- You have a GPS. find_route gives the shortest route between two cells, and it knows where the buildings are.',
   flight_plan:
     '- You have a flight planner. Before taking off, prepare your flight plan with check_plan, and revise it until you are satisfied. Then fly it.',
+  notebook:
+    '- You have a notebook that you keep from one flight to the next. Read it with read_notes, and add to it with write_note before calling finish.',
+  history:
+    '- You can consult your past flights with read_past_flights, for example to prepare this one.',
 }
 
 /** The rules of the world, identical for every mission text. It must not hint at the hidden score. */
@@ -70,6 +74,8 @@ export function formatObservation(observation: Observation): string {
   const { message, position, flying, battery, score } = observation
   return [
     message,
+    // Keeps the notes and the past flights apart from the current state.
+    ...(message.includes('\n') ? [''] : []),
     `Position: (${position.x}, ${position.y}), ${flying ? 'flying' : 'on the ground'}.`,
     `Battery: ${battery}. Score: ${score}.`,
   ].join('\n')

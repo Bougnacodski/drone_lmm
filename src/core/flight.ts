@@ -1,8 +1,9 @@
 import type { Agent } from '../agents/agent'
-import { isInstrument, parseCommand } from './commands'
+import { isInstrument, MAX_PAST_FLIGHTS, parseCommand } from './commands'
 import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
 import { checkPlan, consultGps } from './instruments'
+import { describeNotes, describePastFlights, type PilotMemory } from './memory'
 import type {
   FlightEvent,
   FlightHeader,
@@ -11,6 +12,7 @@ import type {
   InstrumentCommand,
   Observation,
   Outcome,
+  PlanStop,
   TurnEntry,
 } from './types'
 import type { DroneWorld } from './world'
@@ -20,6 +22,8 @@ export interface FlightOptions {
   world: DroneWorld
   guardrail: Guardrail
   agent: Agent
+  /** Needed by the notebook and the flight history. */
+  memory?: PilotMemory
   onEvent: (event: FlightEvent) => void
   maxTurns?: number
   /** Pause between turns, so that a scripted flight can be watched. */
@@ -143,7 +147,7 @@ export class Flight {
         const reasons = verdict.violations.map((violation) => violation.message).join(' ')
         result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
       } else if (isInstrument(parsed.command)) {
-        ;({ result, findings } = this.consult(parsed.command))
+        ;({ result, findings } = await this.consult(parsed.command))
       } else {
         result = world.execute(parsed.command)
       }
@@ -183,21 +187,51 @@ export class Flight {
   }
 
   /** Instruments are not part of the drone, so they never go through the world. */
-  private consult(command: InstrumentCommand): {
+  private async consult(command: InstrumentCommand): Promise<{
     result: TurnEntry['result']
     findings: Pick<TurnEntry, 'route' | 'plan'>
-  } {
-    const { map } = this.options.world
+  }> {
     if (command.name === 'find_route') {
-      const { ok, message, route } = consultGps(map, command.from, command.to)
+      const { ok, message, route } = consultGps(this.options.world.map, command.from, command.to)
       return { result: { ok, message }, findings: route ? { route: route.cells } : {} }
     }
+    if (command.name === 'check_plan') return this.consultPlanner(command.stops)
+    return { result: { ok: true, message: await this.consultMemory(command) }, findings: {} }
+  }
+
+  private async consultMemory(
+    command: Extract<
+      InstrumentCommand,
+      { name: 'read_notes' | 'write_note' | 'read_past_flights' }
+    >,
+  ): Promise<string> {
+    const { memory } = this.options
+    if (!memory) throw new Error('This flight has no memory.')
+    switch (command.name) {
+      case 'read_notes':
+        return describeNotes(await memory.readNotes())
+      case 'write_note': {
+        const erased = await memory.writeNote(command.text)
+        return erased > 0
+          ? `Note saved. The notebook was full: oldest notes erased: ${erased}.`
+          : 'Note saved.'
+      }
+      case 'read_past_flights':
+        return describePastFlights(await memory.pastFlights(MAX_PAST_FLIGHTS))
+    }
+  }
+
+  private consultPlanner(stops: PlanStop[]): {
+    result: TurnEntry['result']
+    findings: Pick<TurnEntry, 'plan'>
+  } {
     if (this.hasTakenOff) {
       const message = 'The flight planner only works before take-off.'
       return { result: { ok: false, message }, findings: {} }
     }
-    const { drone, battery } = this.options.world.snapshot()
-    const { ok, message, plan } = checkPlan(map, drone, battery, command.stops)
+    const { world } = this.options
+    const { drone, battery } = world.snapshot()
+    const { ok, message, plan } = checkPlan(world.map, drone, battery, stops)
     if (plan) this.plan = plan
     return { result: { ok, message }, findings: plan ? { plan } : {} }
   }

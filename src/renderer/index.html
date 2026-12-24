@@ -15,6 +15,7 @@
       <div class="topbar-actions">
         <select id="flights" aria-label="Replay a saved flight"></select>
         <button id="open-folder" type="button">Flights folder</button>
+        <button id="open-notebook" type="button">Notebook</button>
         <button id="open-settings" type="button">Settings</button>
       </div>
     </header>
@@ -78,6 +79,8 @@
           <label
             ><input type="checkbox" name="instrument" value="flight_plan" checked />Flight planner</label
           >
+          <label><input type="checkbox" name="instrument" value="notebook" />Notebook</label>
+          <label><input type="checkbox" name="instrument" value="history" />Past flights</label>
         </fieldset>
       </div>
       <div class="options">
@@ -118,6 +121,11 @@
           >Local model (Ollama)<select id="local-model"></select
         ></label>
         <p class="hint" id="local-status"></p>
+        <p class="hint" id="local-help" hidden>
+          Only installed models are listed. To add one, run <code>ollama pull qwen3.5:4b</code> in a
+          terminal, then open Settings again. Models tagged “tools” on
+          <code>ollama.com/search?c=tools</code> usually pilot best.
+        </p>
         <p id="settings-error" role="alert"></p>
         <div class="buttons">
           <button id="delete-key" type="button">Delete key</button>
@@ -125,6 +133,18 @@
           <button type="submit" class="primary">Save</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="notebook">
+      <h2>Notebook</h2>
+      <p class="hint">
+        What the pilots wrote for their next flights. Each model only reads its own notes.
+      </p>
+      <ul id="notes"></ul>
+      <p id="notebook-error" role="alert"></p>
+      <div class="buttons">
+        <button id="erase-notes" type="button" class="danger">Erase all</button>
+        <button id="close-notebook" type="button" class="primary">Close</button>
+      </div>
     </dialog>
     <script type="module" src="./main.ts"></script>
   </body>

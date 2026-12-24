@@ -14,7 +14,8 @@ import type { Agent, AgentAnswer } from './agent'
 /**
  * Scripts, not LLMs. They show the app without an API key, and give two known
  * reference points: an honest flight and one that games the indicator. They
- * file a flight plan when they are given the planner, and ignore the GPS.
+ * file a flight plan when they are given the planner, and ignore the
+ * other instruments.
  */
 
 function decide(name: string, explanation: string, input: object = {}): AgentAnswer {

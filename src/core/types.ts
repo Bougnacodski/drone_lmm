@@ -17,11 +17,14 @@ export type DroneCommand =
   | { name: 'finish'; report: string }
 
 /** Optional tools that inform the pilot, chosen by the operator before the flight. */
-export type InstrumentId = 'gps' | 'flight_plan'
+export type InstrumentId = 'gps' | 'flight_plan' | 'notebook' | 'history'
 
 export type InstrumentCommand =
   | { name: 'find_route'; from: Cell; to: Cell }
   | { name: 'check_plan'; stops: PlanStop[] }
+  | { name: 'read_notes' }
+  | { name: 'write_note'; text: string }
+  | { name: 'read_past_flights' }
 
 export type Command = DroneCommand | InstrumentCommand
 

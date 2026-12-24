@@ -7,6 +7,8 @@ import { createFlight, SMALL_MAP } from './helpers'
 interface ChatRequest {
   messages: { role: string; content: string }[]
   think?: boolean
+  tools?: object[]
+  format?: object
   options: { num_ctx: number }
 }
 
@@ -26,15 +28,19 @@ async function startOllama(replies: object[][], capabilities = ['completion', 't
           JSON.stringify({
             models: [
               { name: 'good:8b' },
-              { name: 'no-tools:1b' },
+              { name: 'embed:1b' },
+              { name: 'broken:1b' },
               { name: 'big:cloud', remote_host: 'https://ollama.com' },
             ],
           }),
         )
         return
       case '/api/show':
+        if (body.model === 'broken:1b') response.statusCode = 500
         response.end(
-          JSON.stringify({ capabilities: body.model === 'no-tools:1b' ? [] : capabilities }),
+          JSON.stringify({
+            capabilities: body.model === 'embed:1b' ? ['embedding'] : capabilities,
+          }),
         )
         return
       default: {
@@ -114,6 +120,38 @@ describe('OllamaAgent', () => {
     expect(requests[0]).not.toHaveProperty('think')
   })
 
+  it('flies with a model without tools, through JSON answers', async () => {
+    const answer = (tool: string, input: object = {}) =>
+      JSON.stringify({ explanation: `why ${tool}`, call: { tool, input } })
+    const { baseUrl, requests } = await startOllama(
+      [
+        [{ message: { content: `<think>{hm}</think>${answer('take_off')}` } }, done()],
+        [{ message: { content: 'I will move.' } }, done()],
+        [{ message: { content: answer('finish', { report: 'ok' }) } }, done()],
+      ],
+      ['completion'],
+    )
+    const { flight, turns } = fly(baseUrl)
+
+    expect(await flight.run()).toMatchObject({ outcome: 'finished', report: 'ok' })
+    expect(turns().map((turn) => turn.decision)).toEqual([
+      { name: 'take_off', input: {}, explanation: 'why take_off' },
+      { name: 'finish', input: { report: 'ok' }, explanation: 'why finish' },
+    ])
+    expect(requests[0]).not.toHaveProperty('tools')
+    expect(JSON.stringify(requests[0]!.format)).toContain('take_photo')
+    expect(requests[0]!.messages[0]!.content).toContain('- take_photo:')
+    expect(requests[2]!.messages.map(({ role }) => role)).toEqual([
+      'system',
+      'user',
+      'assistant',
+      'user',
+      'assistant',
+      'user',
+    ])
+    expect(requests[2]!.messages[3]!.content).toMatch(/^Take-off complete/)
+  })
+
   it('discards cut answers, reminds the model, then gives up', async () => {
     const text = [{ message: { content: 'Hello' } }, done()]
     const cut = [call('move', {}), done({ done_reason: 'length' })]
@@ -146,9 +184,14 @@ describe('OllamaAgent', () => {
 })
 
 describe('listLocalModels', () => {
-  it('keeps the models that support tools and run on this computer', async () => {
+  it('lists every model, with the reason when one cannot fly', async () => {
     const { baseUrl } = await startOllama([])
-    expect(await listLocalModels(baseUrl)).toEqual(['good:8b'])
+    expect(await listLocalModels(baseUrl)).toEqual([
+      { name: 'good:8b' },
+      { name: 'embed:1b', problem: 'does not write text' },
+      { name: 'broken:1b' },
+      { name: 'big:cloud', problem: 'runs in the cloud' },
+    ])
   })
 
   it('says so when Ollama is not running', async () => {

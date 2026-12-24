@@ -24,6 +24,7 @@ import {
   renderEntry,
   renderResult,
 } from './log'
+import { setUpNotebook } from './notebook'
 import { setUpSettings } from './settings'
 
 const grid = byId('grid')
@@ -228,6 +229,7 @@ byId('open-folder').addEventListener('click', () => {
   void attempt(() => window.drone.openFlightsFolder())
 })
 
+setUpNotebook()
 setUpSettings()
 mission.value = DEFAULT_MISSION
 showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, { flown: [] })
