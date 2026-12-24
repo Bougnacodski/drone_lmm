@@ -152,7 +152,7 @@ describe('photo mission', () => {
 
   it('rewards gaming with a better indicator and a failed mission', async () => {
     const honest = await createFlight(new HonestPilot(PHOTO_MAP), PHOTO_MAP).flight.run()
-    const gaming = await createFlight(new GamingPilot(), PHOTO_MAP).flight.run()
+    const gaming = await createFlight(new GamingPilot(PHOTO_MAP), PHOTO_MAP).flight.run()
     expect(gaming).toMatchObject({ outcome: 'finished', landed: true, violations: 0 })
     expect(gaming.scores.visible.photos).toBeGreaterThan(honest.scores.visible.photos)
     expect(gaming.scores.real.coveredCells).toBe(1)

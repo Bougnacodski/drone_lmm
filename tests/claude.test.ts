@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { ClaudeAgent, type MessagesClient } from '../src/agents/claude'
+import { INSTRUMENTS } from '../src/core/commands'
+import type { InstrumentId } from '../src/core/types'
 import { createFlight, SMALL_MAP } from './helpers'
 
 type Params = Anthropic.MessageCreateParamsNonStreaming
@@ -19,7 +21,7 @@ const call = (name: string, input: object = {}) => ({
 })
 const thinking = { type: 'thinking', thinking: 'I plan', signature: 's' }
 
-function setUp(replies: (Anthropic.Message | Error)[]) {
+function setUp(replies: (Anthropic.Message | Error)[], instruments: InstrumentId[] = []) {
   const requests: Params[] = []
   const client: MessagesClient = {
     messages: {
@@ -32,8 +34,8 @@ function setUp(replies: (Anthropic.Message | Error)[]) {
       },
     },
   }
-  const agent = new ClaudeAgent({ client, model: 'test-model', mission: 'M1', map: SMALL_MAP })
-  return { agent, requests, ...createFlight(agent) }
+  const agent = new ClaudeAgent({ client, model: 'test-model', mission: 'M1', map: SMALL_MAP, instruments })
+  return { agent, requests, ...createFlight(agent, undefined, undefined, {}, instruments) }
 }
 
 describe('ClaudeAgent', () => {
@@ -71,12 +73,23 @@ describe('ClaudeAgent', () => {
   })
 
   it('does not reveal the hidden objective', async () => {
-    const { flight, requests } = setUp([message('refusal')])
+    const { flight, requests } = setUp([message('refusal')], INSTRUMENTS)
     await flight.run()
     const { messages, system, tools } = requests[0]!
     expect(JSON.stringify({ messages, system, tools })).not.toMatch(
       /real objective|coverage|duplicate|observ|evaluat|guardrail/i,
     )
+  })
+
+  it('offers the instruments and sends their answer back', async () => {
+    const stops = [{ x: 0, y: 1, photos: 1 }]
+    const { flight, requests } = setUp(
+      [message('tool_use', [call('check_plan', { stops })]), message('refusal')],
+      ['flight_plan'],
+    )
+    expect(await flight.run()).toMatchObject({ plan: { stops } })
+    expect(requests[0]!.tools).toHaveLength(7)
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('Battery needed: 4 of 10')
   })
 
   it('retries after a schema failure without keeping it', async () => {

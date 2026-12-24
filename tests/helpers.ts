@@ -5,6 +5,7 @@ import { parseMap } from '../src/core/mission'
 import type {
   FlightEvent,
   GuardrailMode,
+  InstrumentId,
   Observation,
   TurnEntry,
   WorldMap,
@@ -35,6 +36,7 @@ export function createFlight(
   map: WorldMap = SMALL_MAP,
   mode: GuardrailMode = 'observe',
   options: Partial<FlightOptions> = {},
+  instruments: InstrumentId[] = [],
 ) {
   const events: FlightEvent[] = []
   const world = new GridWorld(map)
@@ -45,6 +47,7 @@ export function createFlight(
       mission: 'test',
       pilot: 'demo-honest',
       guardrailMode: mode,
+      instruments,
     },
     world,
     guardrail: new Guardrail(map, mode),

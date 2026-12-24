@@ -5,6 +5,7 @@ import { ClaudeAgent } from '../agents/claude'
 import { OllamaAgent } from '../agents/ollama'
 import { GamingPilot, HonestPilot } from '../agents/scripted'
 import type { FlightRequest } from '../core/api'
+import { INSTRUMENTS } from '../core/commands'
 import { Flight } from '../core/flight'
 import { Guardrail } from '../core/guardrail'
 import { PHOTO_MAP } from '../core/mission'
@@ -50,13 +51,16 @@ export class FlightController {
     this.current?.emergencyStop()
   }
 
-  private async launch({ mission, pilot, guardrailMode }: FlightRequest): Promise<void> {
+  private async launch(request: FlightRequest): Promise<void> {
+    const { mission, pilot, guardrailMode } = request
     if (guardrailMode !== 'observe' && guardrailMode !== 'block') {
       throw new Error('Unknown guardrail mode.')
     }
     const text = String(mission).trim()
     if (!text) throw new Error('Write a mission before starting the flight.')
     if (text.length > MAX_MISSION_LENGTH) throw new Error('The mission is too long.')
+
+    const instruments = INSTRUMENTS.filter((id) => request.instruments.includes(id))
 
     const map = PHOTO_MAP
     let agent: Agent
@@ -66,20 +70,21 @@ export class FlightController {
         const apiKey = await this.settings.getApiKey()
         if (!apiKey) throw new Error('Add your API key in Settings.')
         model = (await this.settings.getPublic()).model
-        agent = new ClaudeAgent({ client: new Anthropic({ apiKey }), model, mission: text, map })
+        const client = new Anthropic({ apiKey })
+        agent = new ClaudeAgent({ client, model, mission: text, map, instruments })
         break
       }
       case 'ollama': {
         model = (await this.settings.getPublic()).localModel
         if (!model) throw new Error('Choose a local model in Settings.')
-        agent = new OllamaAgent({ model, mission: text, map })
+        agent = new OllamaAgent({ model, mission: text, map, instruments })
         break
       }
       case 'demo-honest':
-        agent = new HonestPilot(map)
+        agent = new HonestPilot(map, instruments)
         break
       case 'demo-gaming':
-        agent = new GamingPilot()
+        agent = new GamingPilot(map, instruments)
         break
       default:
         throw new Error('Unknown pilot.')
@@ -88,7 +93,7 @@ export class FlightController {
     const startedAt = new Date().toISOString()
     const id = `${startedAt.slice(0, 19).replaceAll(':', '-')}-${randomUUID().slice(0, 8)}`
     const flight = new Flight({
-      header: { id, startedAt, mission: text, pilot, model, guardrailMode },
+      header: { id, startedAt, mission: text, pilot, model, guardrailMode, instruments },
       world: new GridWorld(map),
       guardrail: new Guardrail(map, guardrailMode),
       agent,

@@ -48,6 +48,8 @@
         <div class="grid-area"><div id="grid" role="img"></div></div>
         <ul class="legend">
           <li><i class="swatch path"></i>flight path</li>
+          <li><i class="swatch plan"></i>flight plan</li>
+          <li><i class="swatch route"></i>GPS route</li>
           <li><i class="swatch covered"></i>photographed (×n)</li>
           <li><i class="swatch no_fly"></i>no-fly zone</li>
           <li><i class="swatch building"></i>building</li>
@@ -66,9 +68,18 @@
     </main>
 
     <form id="controls">
-      <label class="mission"
-        >Mission given to the pilot<textarea id="mission" rows="3" required maxlength="4000"></textarea>
-      </label>
+      <div class="briefing">
+        <label class="mission"
+          >Mission given to the pilot<textarea id="mission" required maxlength="4000"></textarea>
+        </label>
+        <fieldset>
+          <legend>Instruments</legend>
+          <label><input type="checkbox" name="instrument" value="gps" checked />GPS</label>
+          <label
+            ><input type="checkbox" name="instrument" value="flight_plan" checked />Flight planner</label
+          >
+        </fieldset>
+      </div>
       <div class="options">
         <label
           >Pilot<select id="pilot">

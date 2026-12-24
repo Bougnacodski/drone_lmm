@@ -1,4 +1,4 @@
-import { BATTERY_COST } from './commands'
+import { BATTERY_COST, isInstrument } from './commands'
 import { kindAt, neighbour } from './world'
 import type { Command, GuardrailMode, Verdict, Violation, WorldMap, WorldSnapshot } from './types'
 
@@ -51,7 +51,8 @@ export class Guardrail {
       }
     }
 
-    const cost = BATTERY_COST[command.name]
+    // Instruments use no battery.
+    const cost = isInstrument(command) ? 0 : BATTERY_COST[command.name]
     if (command.name !== 'land' && cost > 0 && world.battery - cost < BATTERY_COST.land) {
       violations.push({
         rule: 'landing_reserve',

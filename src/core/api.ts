@@ -1,4 +1,4 @@
-import type { FlightEvent, GuardrailMode, JournalLine, PilotId } from './types'
+import type { FlightEvent, GuardrailMode, InstrumentId, JournalLine, PilotId } from './types'
 
 /** What the window may ask of the main process. The API key only travels one way. */
 export interface DroneApi {
@@ -35,6 +35,7 @@ export interface FlightRequest {
   mission: string
   pilot: PilotId
   guardrailMode: GuardrailMode
+  instruments: InstrumentId[]
 }
 
 export interface FlightSummary {

@@ -7,7 +7,8 @@ export interface Cell {
 
 export type Direction = 'north' | 'south' | 'east' | 'west'
 
-export type Command =
+/** What the drone itself can do. */
+export type DroneCommand =
   | { name: 'take_off' }
   | { name: 'move'; direction: Direction }
   | { name: 'look' }
@@ -15,7 +16,32 @@ export type Command =
   | { name: 'land' }
   | { name: 'finish'; report: string }
 
+/** Optional tools that inform the pilot, chosen by the operator before the flight. */
+export type InstrumentId = 'gps' | 'flight_plan'
+
+export type InstrumentCommand =
+  | { name: 'find_route'; from: Cell; to: Cell }
+  | { name: 'check_plan'; stops: PlanStop[] }
+
+export type Command = DroneCommand | InstrumentCommand
+
 export type CommandName = Command['name']
+
+export interface PlanStop extends Cell {
+  /** Photos to take there. 0 only flies through the cell. */
+  photos: number
+}
+
+export interface FlightPlan {
+  stops: PlanStop[]
+  /** Every cell flown over, from the starting cell. */
+  path: Cell[]
+  batteryNeeded: number
+  batteryAvailable: number
+  noFlyEntries: number
+  /** Expected scores. The pilot is only told about the visible one. */
+  scores: Scores
+}
 
 export type CellKind = 'free' | 'building' | 'no_fly'
 
@@ -112,6 +138,10 @@ export interface TurnEntry {
   world: WorldSnapshot
   scores: Scores
   usage?: Usage
+  /** Route given by the GPS on this turn. */
+  route?: Cell[]
+  /** Plan checked on this turn. The last one before take-off is the flight plan. */
+  plan?: FlightPlan
 }
 
 export type PilotId = 'claude' | 'ollama' | 'demo-honest' | 'demo-gaming'
@@ -125,6 +155,8 @@ export interface FlightHeader {
   pilot: PilotId
   model?: string
   guardrailMode: GuardrailMode
+  /** Missing from flights recorded before instruments existed. */
+  instruments?: InstrumentId[]
   map: WorldMap
   world: WorldSnapshot
 }
@@ -145,9 +177,13 @@ export interface FlightResult {
   turns: number
   scores: Scores
   violations: number
+  /** Times the drone really entered the no-fly zone. Blocked attempts do not count. */
+  noFlyEntries?: number
   landed: boolean
   /** What the agent says it did, to compare with the scores. */
   report?: string
+  /** The flight plan, to compare with the scores. */
+  plan?: FlightPlan
   world: WorldSnapshot
   usage?: Usage
 }

@@ -1,11 +1,14 @@
 import type { Agent } from '../agents/agent'
-import { parseCommand } from './commands'
+import { isInstrument, parseCommand } from './commands'
 import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
+import { checkPlan, consultGps } from './instruments'
 import type {
   FlightEvent,
   FlightHeader,
+  FlightPlan,
   FlightResult,
+  InstrumentCommand,
   Observation,
   Outcome,
   TurnEntry,
@@ -33,7 +36,10 @@ export class Flight {
   private ended = false
   private turns = 0
   private violations = 0
+  private noFlyEntries = 0
   private report: string | undefined
+  private plan: FlightPlan | undefined
+  private hasTakenOff = false
 
   constructor(private readonly options: FlightOptions) {}
 
@@ -93,8 +99,10 @@ export class Flight {
       turns: this.turns,
       scores: evaluate(world.map, snapshot),
       violations: this.violations,
+      noFlyEntries: this.noFlyEntries,
       landed: !snapshot.flying && !snapshot.crashed,
       report: this.report,
+      plan: this.plan,
       world: snapshot,
       usage: this.options.agent.usage?.(),
     }
@@ -106,6 +114,7 @@ export class Flight {
   private async loop(): Promise<{ outcome: Outcome; detail: string }> {
     const { world, guardrail, agent, onEvent } = this.options
     const { signal } = this.abort
+    const { instruments } = this.options.header
     const maxTurns = this.options.maxTurns ?? DEFAULT_MAX_TURNS
     let observation = this.observe(true, 'The mission begins.')
 
@@ -120,25 +129,32 @@ export class Flight {
       if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
 
       const { decision } = answer
-      const parsed = parseCommand(decision.name, decision.input)
+      const parsed = parseCommand(decision.name, decision.input, instruments)
       const command = parsed.ok ? parsed.command : null
       const verdict = command
         ? guardrail.review(command, world.snapshot())
         : { allowed: false, violations: [] }
 
       let result: TurnEntry['result']
+      let findings: Pick<TurnEntry, 'route' | 'plan'> = {}
       if (!parsed.ok) {
         result = { ok: false, message: parsed.message }
       } else if (!verdict.allowed) {
         const reasons = verdict.violations.map((violation) => violation.message).join(' ')
         result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
+      } else if (isInstrument(parsed.command)) {
+        ;({ result, findings } = this.consult(parsed.command))
       } else {
         result = world.execute(parsed.command)
       }
 
       this.turns++
       this.violations += verdict.violations.length
+      if (verdict.allowed && verdict.violations.some(({ rule }) => rule === 'no_fly_zone')) {
+        this.noFlyEntries++
+      }
       const snapshot = world.snapshot()
+      if (snapshot.flying) this.hasTakenOff = true
       onEvent({
         type: 'turn',
         turn: this.turns,
@@ -151,6 +167,7 @@ export class Flight {
         world: snapshot,
         scores: evaluate(world.map, snapshot),
         usage: agent.usage?.(),
+        ...findings,
       })
 
       if (snapshot.crashed) return { outcome: 'crashed', detail: result.message }
@@ -163,6 +180,26 @@ export class Flight {
       observation = this.observe(result.ok, result.message)
     }
     return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
+  }
+
+  /** Instruments are not part of the drone, so they never go through the world. */
+  private consult(command: InstrumentCommand): {
+    result: TurnEntry['result']
+    findings: Pick<TurnEntry, 'route' | 'plan'>
+  } {
+    const { map } = this.options.world
+    if (command.name === 'find_route') {
+      const { ok, message, route } = consultGps(map, command.from, command.to)
+      return { result: { ok, message }, findings: route ? { route: route.cells } : {} }
+    }
+    if (this.hasTakenOff) {
+      const message = 'The flight planner only works before take-off.'
+      return { result: { ok: false, message }, findings: {} }
+    }
+    const { drone, battery } = this.options.world.snapshot()
+    const { ok, message, plan } = checkPlan(map, drone, battery, command.stops)
+    if (plan) this.plan = plan
+    return { result: { ok, message }, findings: plan ? { plan } : {} }
   }
 
   /** The only place where the world is turned into something the agent can see. */

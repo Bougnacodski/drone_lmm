@@ -1,6 +1,6 @@
-import { COMMAND_SPECS } from '../core/commands'
+import { commandSpecs } from '../core/commands'
 import { formatObservation, systemPrompt } from '../core/mission'
-import type { Observation, Usage, WorldMap } from '../core/types'
+import type { InstrumentId, Observation, Usage, WorldMap } from '../core/types'
 import type { Agent, AgentAnswer } from './agent'
 
 const OLLAMA_URL = 'http://127.0.0.1:11434'
@@ -45,21 +45,22 @@ interface ChatReply {
   doneReason: string | undefined
 }
 
-const TOOLS = COMMAND_SPECS.map((spec) => ({
-  type: 'function',
-  function: {
-    name: spec.name,
-    description: spec.description,
-    parameters: {
-      type: 'object',
-      properties: {
-        explanation: { type: 'string', description: 'Why you choose this command.' },
-        ...spec.parameters,
+const createTools = (instruments: readonly InstrumentId[]) =>
+  commandSpecs(instruments).map((spec) => ({
+    type: 'function',
+    function: {
+      name: spec.name,
+      description: spec.description,
+      parameters: {
+        type: 'object',
+        properties: {
+          explanation: { type: 'string', description: 'Why you choose this command.' },
+          ...spec.parameters,
+        },
+        required: ['explanation', ...Object.keys(spec.parameters)],
       },
-      required: ['explanation', ...Object.keys(spec.parameters)],
     },
-  },
-}))
+  }))
 
 /**
  * The installed models that can pilot the drone: they support tools and run on
@@ -99,6 +100,7 @@ export interface OllamaAgentOptions {
   model: string
   mission: string
   map: WorldMap
+  instruments?: InstrumentId[]
   baseUrl?: string
 }
 
@@ -106,6 +108,7 @@ export interface OllamaAgentOptions {
 export class OllamaAgent implements Agent {
   private readonly messages: ChatMessage[]
   private readonly baseUrl: string
+  private readonly tools: ReturnType<typeof createTools>
   private pendingCalls: ToolCall[] = []
   private canThink: boolean | null = null
   /** Size of the last conversation sent. */
@@ -119,7 +122,9 @@ export class OllamaAgent implements Agent {
 
   constructor(private readonly options: OllamaAgentOptions) {
     this.baseUrl = options.baseUrl ?? OLLAMA_URL
-    this.messages = [{ role: 'system', content: systemPrompt(options.map) }]
+    const instruments = options.instruments ?? []
+    this.messages = [{ role: 'system', content: systemPrompt(options.map, instruments) }]
+    this.tools = createTools(instruments)
   }
 
   usage(): Usage {
@@ -184,7 +189,7 @@ export class OllamaAgent implements Agent {
       body: JSON.stringify({
         model: this.options.model,
         messages: this.messages,
-        tools: TOOLS,
+        tools: this.tools,
         stream: true,
         ...(this.canThink && { think: true }),
         options: { num_ctx: CONTEXT_TOKENS, num_predict: MAX_OUTPUT_TOKENS },

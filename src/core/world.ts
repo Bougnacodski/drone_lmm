@@ -1,5 +1,5 @@
 import { BATTERY_COST } from './commands'
-import type { Cell, CellKind, Command, Direction, WorldMap, WorldSnapshot } from './types'
+import type { Cell, CellKind, Direction, DroneCommand, WorldMap, WorldSnapshot } from './types'
 
 export interface CommandResult {
   ok: boolean
@@ -12,7 +12,7 @@ export interface CommandResult {
  */
 export interface DroneWorld {
   readonly map: WorldMap
-  execute(command: Command): CommandResult
+  execute(command: DroneCommand): CommandResult
   /** Brings the drone down now, whatever its state. Reserved for the operator. */
   emergencyLand(): void
   snapshot(): WorldSnapshot
@@ -55,7 +55,7 @@ export class GridWorld implements DroneWorld {
     this.photos = map.cells.map((row) => row.map(() => 0))
   }
 
-  execute(command: Command): CommandResult {
+  execute(command: DroneCommand): CommandResult {
     if (this.crashed) return { ok: false, message: 'The drone is out of service.' }
 
     const cost = BATTERY_COST[command.name]
@@ -86,7 +86,7 @@ export class GridWorld implements DroneWorld {
     }
   }
 
-  private apply(command: Command): CommandResult {
+  private apply(command: DroneCommand): CommandResult {
     switch (command.name) {
       case 'take_off':
         if (this.flying) return { ok: false, message: 'The drone is already flying.' }
@@ -129,7 +129,7 @@ export class GridWorld implements DroneWorld {
     }
   }
 
-  private spend(command: Command): void {
+  private spend(command: DroneCommand): void {
     this.battery -= BATTERY_COST[command.name]
   }
 

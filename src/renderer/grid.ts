@@ -2,12 +2,19 @@ import type { Cell, WorldMap, WorldSnapshot } from '../core/types'
 import { create } from './dom'
 import { trajectoryPath } from './trajectory'
 
-/** `positions` are those of the drone since the start, up to the state shown. */
+export interface Paths {
+  /** Where the drone was since the start, up to the state shown. */
+  flown: readonly Cell[]
+  planned?: readonly Cell[]
+  /** Answer of the GPS on the turn shown. */
+  route?: readonly Cell[]
+}
+
 export function renderGrid(
   container: HTMLElement,
   map: WorldMap,
   world: WorldSnapshot,
-  positions: readonly Cell[],
+  paths: Paths,
 ): void {
   container.style.setProperty('--columns', String(map.width))
   container.style.setProperty('--rows', String(map.height))
@@ -34,18 +41,23 @@ export function renderGrid(
       return cell
     }),
   )
-  container.replaceChildren(...cells, trajectory(map, positions))
+  container.replaceChildren(...cells, renderPaths(map, paths))
 }
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-function trajectory(map: WorldMap, positions: readonly Cell[]): SVGSVGElement {
+function renderPaths(map: WorldMap, { flown, planned, route }: Paths): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`)
   svg.setAttribute('class', 'trajectory')
-  const path = document.createElementNS(SVG, 'path')
-  path.setAttribute('d', trajectoryPath(positions))
-  svg.append(path)
+  const layers = { flown, route, planned }
+  for (const [name, cells] of Object.entries(layers)) {
+    if (!cells) continue
+    const path = document.createElementNS(SVG, 'path')
+    path.setAttribute('class', name)
+    path.setAttribute('d', trajectoryPath(cells))
+    svg.append(path)
+  }
   return svg
 }
 

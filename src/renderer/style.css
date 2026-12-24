@@ -10,6 +10,8 @@
   --covered: light-dark(#bfe3d6, #1f5348);
   --danger: light-dark(#b3261e, #ff8a7a);
   --path: light-dark(#7a3fa0, #d7a6f5);
+  --plan: light-dark(#b06a00, #f0b457);
+  --route: light-dark(#1566b8, #7db8f5);
   --no-fly: light-dark(#f3c9bd, #5c2d25);
   --building: light-dark(#8c999b, #566366);
   font: 14px/1.45 system-ui, sans-serif;
@@ -245,6 +247,19 @@ main {
   stroke-linejoin: round;
 }
 
+/* Narrower and on top, so that the flight stays visible under its plan. */
+.trajectory .planned {
+  stroke: var(--plan);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.1 0.09;
+}
+
+.trajectory .route {
+  stroke: var(--route);
+  stroke-width: 0.05;
+  stroke-dasharray: 0.001 0.1;
+}
+
 /* The line passes over the cells, but under what has to be read. */
 .coords,
 .photos,
@@ -302,6 +317,20 @@ main {
   vertical-align: 3px;
 }
 
+.swatch.plan,
+.swatch.route {
+  width: 20px;
+  height: 0;
+  background: none;
+  border-top: 3px dashed var(--plan);
+  border-radius: 0;
+  vertical-align: 3px;
+}
+
+.swatch.route {
+  border-top: 3px dotted var(--route);
+}
+
 .log {
   display: flex;
   flex-direction: column;
@@ -315,6 +344,10 @@ main {
   gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
+}
+
+.log-head h2 {
+  white-space: nowrap;
 }
 
 .log-head span,
@@ -366,6 +399,17 @@ main {
   cursor: pointer;
 }
 
+/* Instruments answer at length: their answer goes below the command. */
+.entry-head.consult {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.consult .outcome {
+  flex-basis: 100%;
+  margin-left: 30px;
+}
+
 .turn {
   min-width: 22px;
   color: var(--muted);
@@ -413,6 +457,23 @@ main {
   overflow-wrap: anywhere;
 }
 
+#result table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#result :is(th, td) {
+  padding: 3px 8px 3px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+#result th {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .comparison {
   display: grid;
   grid-auto-flow: column;
@@ -437,7 +498,7 @@ label {
   font-size: 12px;
 }
 
-label :is(select, input, textarea) {
+label :is(select, input:not([type='checkbox']), textarea) {
   color: var(--text);
   font-size: 14px;
   width: 100%;
@@ -447,9 +508,41 @@ textarea {
   resize: none;
 }
 
-.mission,
+.briefing,
 .options {
   align-self: stretch;
+}
+
+.briefing {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.mission {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+fieldset {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+
+legend {
+  float: left;
+  padding: 0;
+  color: var(--muted);
+}
+
+fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .options {

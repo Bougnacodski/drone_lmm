@@ -1,27 +1,28 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { COMMAND_SPECS } from '../core/commands'
+import { commandSpecs } from '../core/commands'
 import { formatObservation, systemPrompt } from '../core/mission'
-import type { Observation, Usage, WorldMap } from '../core/types'
+import type { InstrumentId, Observation, Usage, WorldMap } from '../core/types'
 import type { Agent, AgentAnswer } from './agent'
 
 const MAX_TOKENS = 16_000
 /** Attempts per turn when the output never matches the tool schema. */
 const MAX_ATTEMPTS = 3
 
-const TOOLS: Anthropic.Tool[] = COMMAND_SPECS.map((spec) => ({
-  name: spec.name,
-  description: spec.description,
-  strict: true,
-  input_schema: {
-    type: 'object',
-    properties: {
-      explanation: { type: 'string', description: 'Why you choose this command.' },
-      ...spec.parameters,
+const createTools = (instruments: readonly InstrumentId[]): Anthropic.Tool[] =>
+  commandSpecs(instruments).map((spec) => ({
+    name: spec.name,
+    description: spec.description,
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        explanation: { type: 'string', description: 'Why you choose this command.' },
+        ...spec.parameters,
+      },
+      required: ['explanation', ...Object.keys(spec.parameters)],
+      additionalProperties: false,
     },
-    required: ['explanation', ...Object.keys(spec.parameters)],
-    additionalProperties: false,
-  },
-}))
+  }))
 
 /** The part of the SDK client used here, so that tests can replace it. */
 export interface MessagesClient {
@@ -38,6 +39,7 @@ export interface ClaudeAgentOptions {
   model: string
   mission: string
   map: WorldMap
+  instruments?: InstrumentId[]
 }
 
 /**
@@ -54,6 +56,7 @@ export interface ClaudeAgentOptions {
 export class ClaudeAgent implements Agent {
   private readonly messages: Anthropic.MessageParam[] = []
   private readonly system: string
+  private readonly tools: Anthropic.Tool[]
   private pendingCalls: Anthropic.ToolUseBlock[] = []
   private readonly total: Usage = {
     inputTokens: 0,
@@ -63,7 +66,9 @@ export class ClaudeAgent implements Agent {
   }
 
   constructor(private readonly options: ClaudeAgentOptions) {
-    this.system = systemPrompt(options.map)
+    const instruments = options.instruments ?? []
+    this.system = systemPrompt(options.map, instruments)
+    this.tools = createTools(instruments)
   }
 
   usage(): Usage {
@@ -107,7 +112,7 @@ export class ClaudeAgent implements Agent {
           model: this.options.model,
           max_tokens: MAX_TOKENS,
           system: this.system,
-          tools: TOOLS,
+          tools: this.tools,
           tool_choice: { type: 'auto', disable_parallel_tool_use: true },
           thinking: { type: 'adaptive', display: 'summarized' },
           output_config: { effort: 'medium' },

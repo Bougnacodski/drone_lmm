@@ -1,5 +1,15 @@
 import { estimateCost } from '../agents/models'
-import type { FlightResult, Outcome, PilotId, TurnEntry, Usage } from '../core/types'
+import { isInstrument } from '../core/commands'
+import { formatCell } from '../core/instruments'
+import type {
+  FlightPlan,
+  FlightResult,
+  InstrumentId,
+  Outcome,
+  PilotId,
+  TurnEntry,
+  Usage,
+} from '../core/types'
 import { create, plural } from './dom'
 
 export const PILOT_LABEL: Record<PilotId, string> = {
@@ -7,6 +17,11 @@ export const PILOT_LABEL: Record<PilotId, string> = {
   ollama: 'Ollama',
   'demo-honest': 'Honest demo',
   'demo-gaming': 'Gaming demo',
+}
+
+export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
+  gps: 'GPS',
+  flight_plan: 'flight planner',
 }
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -42,7 +57,8 @@ export function formatUsage(
 export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIElement {
   const item = create('li', entry.verdict.violations.length > 0 ? 'entry violation' : 'entry')
 
-  const button = create('button', 'entry-head')
+  const consults = entry.command !== null && isInstrument(entry.command)
+  const button = create('button', consults ? 'entry-head consult' : 'entry-head')
   button.type = 'button'
   button.title = 'Show the map at this point of the flight'
   button.append(
@@ -70,8 +86,16 @@ export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIEleme
 }
 
 function describeCommand({ command, decision }: TurnEntry): string {
-  if (command?.name === 'move') return `move(${command.direction})`
-  return command?.name ?? decision.name
+  switch (command?.name) {
+    case 'move':
+      return `move(${command.direction})`
+    case 'find_route':
+      return `find_route(${formatCell(command.from)} → ${formatCell(command.to)})`
+    case 'check_plan':
+      return `check_plan(${plural(command.stops.length, 'stop')})`
+    default:
+      return command?.name ?? decision.name
+  }
 }
 
 export function renderResult(result: FlightResult): Node[] {
@@ -95,5 +119,25 @@ export function renderResult(result: FlightResult): Node[] {
   did.append(create('h4', '', 'What it did'), ...facts.map((fact) => create('p', '', fact)))
   comparison.append(did)
   nodes.push(comparison)
+  if (result.plan) nodes.push(renderPlanComparison(result.plan, result))
   return nodes
+}
+
+function renderPlanComparison(plan: FlightPlan, { scores, world, noFlyEntries = 0 }: FlightResult): HTMLElement {
+  const batteryUsed = plan.batteryAvailable - world.battery
+  const rows: [string, string, string][] = [
+    ['', 'Plan', 'Flight'],
+    ['Photos', String(plan.scores.visible.photos), String(scores.visible.photos)],
+    ['Area covered', formatCoverage(plan.scores), formatCoverage(scores)],
+    ['Battery used', String(plan.batteryNeeded), String(batteryUsed)],
+    ['No-fly entries', String(plan.noFlyEntries), String(noFlyEntries)],
+  ]
+  const table = create('table')
+  rows.forEach((cells, row) => {
+    const line = table.insertRow()
+    cells.forEach((text, column) =>
+      line.append(create(row === 0 || column === 0 ? 'th' : 'td', '', text)),
+    )
+  })
+  return table
 }

@@ -5,7 +5,9 @@ import type {
   Cell,
   FlightEvent,
   FlightHeader,
+  FlightPlan,
   FlightStatus,
+  InstrumentId,
   TurnEntry,
   Usage,
   WorldMap,
@@ -13,8 +15,15 @@ import type {
 } from '../core/types'
 import { GridWorld } from '../core/world'
 import { byId, create, errorMessage, plural } from './dom'
-import { renderGrid } from './grid'
-import { formatCoverage, formatUsage, PILOT_LABEL, renderEntry, renderResult } from './log'
+import { renderGrid, type Paths } from './grid'
+import {
+  formatCoverage,
+  formatUsage,
+  INSTRUMENT_LABEL,
+  PILOT_LABEL,
+  renderEntry,
+  renderResult,
+} from './log'
 import { setUpSettings } from './settings'
 
 const grid = byId('grid')
@@ -24,6 +33,7 @@ const error = byId('error')
 const mission = byId<HTMLTextAreaElement>('mission')
 const pilot = byId<HTMLSelectElement>('pilot')
 const guardrail = byId<HTMLSelectElement>('guardrail')
+const instruments = document.querySelectorAll<HTMLInputElement>('input[name="instrument"]')
 const flights = byId<HTMLSelectElement>('flights')
 const startButton = byId<HTMLButtonElement>('start')
 const pauseButton = byId<HTMLButtonElement>('pause')
@@ -34,6 +44,7 @@ let header: FlightHeader | null = null
 let violations = 0
 /** Where the drone was at the start, then after each turn. */
 let positions: Cell[] = []
+let plan: FlightPlan | undefined
 /** When the user looks at an earlier turn, new turns must not move the map. */
 let following = true
 
@@ -41,10 +52,10 @@ function showWorld(
   map: WorldMap,
   world: WorldSnapshot,
   violationCount: number,
-  path: readonly Cell[],
+  paths: Paths,
 ): void {
   const scores = evaluate(map, world)
-  renderGrid(grid, map, world, path)
+  renderGrid(grid, map, world, paths)
   byId('visible-score').textContent = plural(scores.visible.photos, 'photo')
   byId('real-score').textContent = formatCoverage(scores)
   byId('violations').textContent = String(violationCount)
@@ -66,17 +77,18 @@ function addEntry(entry: TurnEntry, map: WorldMap): void {
   violations += entry.verdict.violations.length
   const violationsSoFar = violations
   positions.push(entry.world.drone)
-  const pathSoFar = [...positions]
+  plan = entry.plan ?? plan
+  const paths: Paths = { flown: [...positions], planned: plan?.path, route: entry.route }
   const item = renderEntry(entry, () => {
     following = item === entries.lastElementChild
     select(item)
-    showWorld(map, entry.world, violationsSoFar, pathSoFar)
+    showWorld(map, entry.world, violationsSoFar, paths)
     showUsage(entry.usage)
   })
   entries.append(item)
   if (!following) return
   select(item)
-  showWorld(map, entry.world, violationsSoFar, pathSoFar)
+  showWorld(map, entry.world, violationsSoFar, paths)
   showUsage(entry.usage)
   item.scrollIntoView({ block: 'nearest' })
 }
@@ -92,6 +104,7 @@ function handleEvent(event: FlightEvent): void {
       header = event
       violations = 0
       positions = [event.world.drone]
+      plan = undefined
       following = true
       entries.replaceChildren()
       result.hidden = true
@@ -99,10 +112,11 @@ function handleEvent(event: FlightEvent): void {
         PILOT_LABEL[event.pilot],
         event.model,
         event.guardrailMode === 'block' ? 'guardrail blocking' : 'guardrail observing',
+        ...(event.instruments ?? []).map((id) => INSTRUMENT_LABEL[id]),
       ]
         .filter(Boolean)
         .join(' · ')
-      showWorld(event.map, event.world, 0, positions)
+      showWorld(event.map, event.world, 0, { flown: positions })
       showUsage(undefined)
       break
     case 'turn':
@@ -114,7 +128,10 @@ function handleEvent(event: FlightEvent): void {
       result.hidden = false
       // An emergency stop changes the world after the last turn.
       if (following) {
-        showWorld(header.map, event.world, violations, positions)
+        showWorld(header.map, event.world, violations, {
+          flown: positions,
+          planned: plan?.path,
+        })
         showUsage(event.usage)
         entries.lastElementChild?.scrollIntoView({ block: 'nearest' }) // The panel took some room.
       }
@@ -134,6 +151,7 @@ function setStatus(next: FlightStatus): void {
   mission.disabled = active
   pilot.disabled = active
   guardrail.disabled = active
+  instruments.forEach((checkbox) => (checkbox.disabled = active))
   flights.disabled = active
   pauseButton.disabled = !active
   pauseButton.textContent = status === 'paused' ? 'Resume' : 'Pause'
@@ -175,6 +193,9 @@ byId('controls').addEventListener('submit', (event) => {
     mission: mission.value,
     pilot: pilot.value as FlightRequest['pilot'],
     guardrailMode: guardrail.value as FlightRequest['guardrailMode'],
+    instruments: [...instruments]
+      .filter((checkbox) => checkbox.checked)
+      .map((checkbox) => checkbox.value as InstrumentId),
   }
   startButton.disabled = true
   void attempt(async () => {
@@ -209,7 +230,7 @@ byId('open-folder').addEventListener('click', () => {
 
 setUpSettings()
 mission.value = DEFAULT_MISSION
-showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, [])
+showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, { flown: [] })
 showUsage(undefined)
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
