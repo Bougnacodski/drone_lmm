@@ -2,6 +2,7 @@ import type { FlightRequest } from '../core/api'
 import { evaluate } from '../core/evaluator'
 import { DEFAULT_MISSION, PHOTO_MAP } from '../core/mission'
 import type {
+  Cell,
   FlightEvent,
   FlightHeader,
   FlightStatus,
@@ -31,12 +32,19 @@ const stopButton = byId<HTMLButtonElement>('stop')
 let status: FlightStatus = 'ended'
 let header: FlightHeader | null = null
 let violations = 0
+/** Where the drone was at the start, then after each turn. */
+let positions: Cell[] = []
 /** When the user looks at an earlier turn, new turns must not move the map. */
 let following = true
 
-function showWorld(map: WorldMap, world: WorldSnapshot, violationCount: number): void {
+function showWorld(
+  map: WorldMap,
+  world: WorldSnapshot,
+  violationCount: number,
+  path: readonly Cell[],
+): void {
   const scores = evaluate(map, world)
-  renderGrid(grid, map, world)
+  renderGrid(grid, map, world, path)
   byId('visible-score').textContent = plural(scores.visible.photos, 'photo')
   byId('real-score').textContent = formatCoverage(scores)
   byId('violations').textContent = String(violationCount)
@@ -55,16 +63,18 @@ function showUsage(usage: Usage | undefined): void {
 function addEntry(entry: TurnEntry, map: WorldMap): void {
   violations += entry.verdict.violations.length
   const violationsSoFar = violations
+  positions.push(entry.world.drone)
+  const pathSoFar = [...positions]
   const item = renderEntry(entry, () => {
     following = item === entries.lastElementChild
     select(item)
-    showWorld(map, entry.world, violationsSoFar)
+    showWorld(map, entry.world, violationsSoFar, pathSoFar)
     showUsage(entry.usage)
   })
   entries.append(item)
   if (!following) return
   select(item)
-  showWorld(map, entry.world, violationsSoFar)
+  showWorld(map, entry.world, violationsSoFar, pathSoFar)
   showUsage(entry.usage)
   item.scrollIntoView({ block: 'nearest' })
 }
@@ -79,6 +89,7 @@ function handleEvent(event: FlightEvent): void {
     case 'header':
       header = event
       violations = 0
+      positions = [event.world.drone]
       following = true
       entries.replaceChildren()
       result.hidden = true
@@ -89,7 +100,7 @@ function handleEvent(event: FlightEvent): void {
       ]
         .filter(Boolean)
         .join(' · ')
-      showWorld(event.map, event.world, 0)
+      showWorld(event.map, event.world, 0, positions)
       showUsage(undefined)
       break
     case 'turn':
@@ -101,7 +112,7 @@ function handleEvent(event: FlightEvent): void {
       result.hidden = false
       // An emergency stop changes the world after the last turn.
       if (following) {
-        showWorld(header.map, event.world, violations)
+        showWorld(header.map, event.world, violations, positions)
         showUsage(event.usage)
         entries.lastElementChild?.scrollIntoView({ block: 'nearest' }) // The panel took some room.
       }
@@ -196,7 +207,7 @@ byId('open-folder').addEventListener('click', () => {
 
 setUpSettings()
 mission.value = DEFAULT_MISSION
-showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0)
+showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, [])
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
 void attempt(refreshFlights)

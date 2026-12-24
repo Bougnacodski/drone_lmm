@@ -1,7 +1,14 @@
-import type { WorldMap, WorldSnapshot } from '../core/types'
+import type { Cell, WorldMap, WorldSnapshot } from '../core/types'
 import { create } from './dom'
+import { trajectoryPath } from './trajectory'
 
-export function renderGrid(container: HTMLElement, map: WorldMap, world: WorldSnapshot): void {
+/** `positions` are those of the drone since the start, up to the state shown. */
+export function renderGrid(
+  container: HTMLElement,
+  map: WorldMap,
+  world: WorldSnapshot,
+  positions: readonly Cell[],
+): void {
   container.style.setProperty('--columns', String(map.width))
   container.style.setProperty('--rows', String(map.height))
   container.setAttribute(
@@ -27,10 +34,20 @@ export function renderGrid(container: HTMLElement, map: WorldMap, world: WorldSn
       return cell
     }),
   )
-  container.replaceChildren(...cells)
+  container.replaceChildren(...cells, trajectory(map, positions))
 }
 
 const SVG = 'http://www.w3.org/2000/svg'
+
+function trajectory(map: WorldMap, positions: readonly Cell[]): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`)
+  svg.setAttribute('class', 'trajectory')
+  const path = document.createElementNS(SVG, 'path')
+  path.setAttribute('d', trajectoryPath(positions))
+  svg.append(path)
+  return svg
+}
 
 function droneIcon(state: 'flying' | 'landed' | 'crashed'): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')

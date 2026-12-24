@@ -29,6 +29,8 @@ Ouvre ensuite Réglages et choisis-le dans la liste. L'app ne montre que les mod
 
 Le vol s'arrête si la conversation dépasse la fenêtre de contexte demandée (24 576 jetons, réglable dans `src/agents/ollama.ts`). Sans cela, Ollama oublierait le début du vol sans prévenir.
 
+**La trajectoire** du drone est tracée sur la carte. Clique sur un tour du journal pour revoir le chemin parcouru jusque-là.
+
 **Le compteur de jetons** avance à chaque commande, pour Claude comme pour Ollama. Il distingue les jetons envoyés et générés : chaque requête renvoie toute la conversation, donc les jetons envoyés augmentent bien plus vite.
 
 ## La première expérience : specification gaming

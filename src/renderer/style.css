@@ -9,6 +9,7 @@
   --on-accent: light-dark(#ffffff, #0d1f1c);
   --covered: light-dark(#bfe3d6, #1f5348);
   --danger: light-dark(#b3261e, #ff8a7a);
+  --path: light-dark(#7a3fa0, #d7a6f5);
   --no-fly: light-dark(#f3c9bd, #5c2d25);
   --building: light-dark(#8c999b, #566366);
   font: 14px/1.45 system-ui, sans-serif;
@@ -123,6 +124,7 @@ main {
 
 .stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
 }
@@ -160,6 +162,7 @@ main {
 }
 
 #grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--columns), 1fr);
   grid-template-rows: repeat(var(--rows), 1fr);
@@ -221,7 +224,31 @@ main {
   font-weight: 700;
 }
 
+.trajectory {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.trajectory path {
+  fill: none;
+  stroke: var(--path);
+  stroke-width: 0.06;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The line passes over the cells, but under what has to be read. */
+.coords,
+.photos,
 .drone {
+  z-index: 1;
+}
+
+.drone {
+  position: relative;
   width: 58%;
   stroke: var(--text);
   stroke-width: 2.5;
@@ -262,6 +289,12 @@ main {
   margin-right: 6px;
   border-radius: 3px;
   vertical-align: -2px;
+}
+
+.swatch.path {
+  height: 3px;
+  background: var(--path);
+  vertical-align: 3px;
 }
 
 .log {
@@ -461,4 +494,15 @@ dialog::backdrop {
 
 #delete-key {
   margin-right: auto;
+}
+
+/* In a small window, the battery number is enough. */
+@media (max-width: 1100px) {
+  .scores {
+    gap: 14px;
+  }
+
+  #battery-meter {
+    display: none;
+  }
 }
