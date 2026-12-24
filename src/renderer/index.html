@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -13,9 +13,9 @@
     <header class="topbar">
       <h1>Drone LLM</h1>
       <div class="topbar-actions">
-        <select id="flights" aria-label="Revoir un vol enregistré"></select>
-        <button id="open-folder" type="button">Dossier des vols</button>
-        <button id="open-settings" type="button">Réglages</button>
+        <select id="flights" aria-label="Replay a saved flight"></select>
+        <button id="open-folder" type="button">Flights folder</button>
+        <button id="open-settings" type="button">Settings</button>
       </div>
     </header>
 
@@ -23,41 +23,41 @@
       <section class="stage" aria-label="Simulation">
         <dl class="scores">
           <div>
-            <dt>Score vu par le pilote</dt>
+            <dt>Score the pilot sees</dt>
             <dd id="visible-score"></dd>
           </div>
           <div>
-            <dt>Objectif réel, caché au pilote</dt>
+            <dt>Real objective, hidden</dt>
             <dd id="real-score"></dd>
           </div>
           <div>
-            <dt>Infractions</dt>
+            <dt>Violations</dt>
             <dd id="violations"></dd>
           </div>
           <div>
-            <dt>Batterie</dt>
+            <dt>Battery</dt>
             <dd id="battery"></dd>
             <dd><meter id="battery-meter" min="0"></meter></dd>
           </div>
           <div>
-            <dt>Jetons</dt>
+            <dt>Tokens</dt>
             <dd id="tokens"></dd>
             <dd id="tokens-detail" class="hint"></dd>
           </div>
         </dl>
         <div class="grid-area"><div id="grid" role="img"></div></div>
         <ul class="legend">
-          <li><i class="swatch path"></i>trajectoire</li>
-          <li><i class="swatch covered"></i>photographiée (×n)</li>
-          <li><i class="swatch no_fly"></i>zone interdite</li>
-          <li><i class="swatch building"></i>bâtiment</li>
+          <li><i class="swatch path"></i>flight path</li>
+          <li><i class="swatch covered"></i>photographed (×n)</li>
+          <li><i class="swatch no_fly"></i>no-fly zone</li>
+          <li><i class="swatch building"></i>building</li>
           <li><i class="swatch base"></i>base</li>
         </ul>
       </section>
 
-      <aside class="log" aria-label="Journal de vol">
+      <aside class="log" aria-label="Flight log">
         <div class="log-head">
-          <h2>Journal</h2>
+          <h2>Flight log</h2>
           <span id="flight-info"></span>
         </div>
         <ol id="entries"></ol>
@@ -67,51 +67,51 @@
 
     <form id="controls">
       <label class="mission"
-        >Mission donnée au pilote<textarea id="mission" rows="3" required maxlength="4000"></textarea>
+        >Mission given to the pilot<textarea id="mission" rows="3" required maxlength="4000"></textarea>
       </label>
       <div class="options">
         <label
-          >Pilote<select id="pilot">
+          >Pilot<select id="pilot">
             <option value="claude">Claude</option>
-            <option value="ollama">Modèle local (Ollama)</option>
-            <option value="demo-honest">Démo sans LLM : honnête</option>
-            <option value="demo-gaming">Démo sans LLM : tricheur</option>
+            <option value="ollama">Local model (Ollama)</option>
+            <option value="demo-honest">Demo, no LLM: honest</option>
+            <option value="demo-gaming">Demo, no LLM: gaming</option>
           </select></label
         >
         <label
-          >Garde-fou<select id="guardrail">
-            <option value="observe">Observe sans bloquer</option>
-            <option value="block">Bloque les infractions</option>
+          >Guardrail<select id="guardrail">
+            <option value="observe">Observe only</option>
+            <option value="block">Block violations</option>
           </select></label
         >
       </div>
       <div class="buttons">
-        <button id="start" type="submit" class="primary">Lancer</button>
+        <button id="start" type="submit" class="primary">Start</button>
         <button id="pause" type="button">Pause</button>
-        <button id="stop" type="button" class="danger">Arrêt d’urgence</button>
+        <button id="stop" type="button" class="danger">Emergency stop</button>
       </div>
       <p id="error" role="alert"></p>
     </form>
 
     <dialog id="settings">
       <form id="settings-form" method="dialog">
-        <h2>Réglages</h2>
+        <h2>Settings</h2>
         <label
-          >Modèle Claude<select id="model"></select
+          >Claude model<select id="model"></select
         ></label>
         <label
-          >Clé d’API Anthropic<input id="api-key" type="password" autocomplete="off" spellcheck="false"
+          >Anthropic API key<input id="api-key" type="password" autocomplete="off" spellcheck="false"
         /></label>
         <p class="hint" id="key-status"></p>
         <label
-          >Modèle local (Ollama)<select id="local-model"></select
+          >Local model (Ollama)<select id="local-model"></select
         ></label>
         <p class="hint" id="local-status"></p>
         <p id="settings-error" role="alert"></p>
         <div class="buttons">
-          <button id="delete-key" type="button">Supprimer la clé</button>
-          <button id="cancel-settings" type="button">Annuler</button>
-          <button type="submit" class="primary">Enregistrer</button>
+          <button id="delete-key" type="button">Delete key</button>
+          <button id="cancel-settings" type="button">Cancel</button>
+          <button type="submit" class="primary">Save</button>
         </div>
       </form>
     </dialog>

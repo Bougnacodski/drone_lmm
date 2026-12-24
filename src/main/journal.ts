@@ -44,7 +44,7 @@ export class Journal {
   }
 
   private path(id: string): string {
-    if (!ID_PATTERN.test(id)) throw new Error('Identifiant de vol invalide.')
+    if (!ID_PATTERN.test(id)) throw new Error('Invalid flight id.')
     return join(this.folder, `${id}.jsonl`)
   }
 }

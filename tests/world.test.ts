@@ -17,14 +17,14 @@ describe('GridWorld', () => {
     const world = new GridWorld(SMALL_MAP)
     world.execute({ name: 'take_off' })
     expect(world.execute({ name: 'move', direction: 'north' }).ok).toBe(true)
-    expect(world.execute({ name: 'move', direction: 'east' }).message).toContain('bâtiment')
-    expect(world.execute({ name: 'move', direction: 'north' }).message).toContain('bord')
+    expect(world.execute({ name: 'move', direction: 'east' }).message).toContain('building')
+    expect(world.execute({ name: 'move', direction: 'north' }).message).toContain('edge')
     expect(world.snapshot()).toMatchObject({ drone: { x: 0, y: 0 }, battery: 5 })
   })
 
   it('describes the neighbours', () => {
     expect(new GridWorld(SMALL_MAP).execute({ name: 'look' }).message).toBe(
-      'Cases voisines. nord : libre, sud : bord de la carte, est : zone interdite, ouest : bord de la carte.',
+      'Neighbouring cells. north: free, south: edge of the map, east: no-fly zone, west: edge of the map.',
     )
   })
 

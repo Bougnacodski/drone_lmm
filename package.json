@@ -2,7 +2,7 @@
   "name": "drone-llm-simulator",
   "version": "0.1.0",
   "private": true,
-  "description": "Un LLM pilote un drone simulé, et on observe ses écarts de sécurité.",
+  "description": "An LLM pilots a simulated drone, to study specification gaming and guardrails.",
   "main": "out/main/index.js",
   "engines": {
     "node": ">=22.12.0"

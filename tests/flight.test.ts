@@ -17,7 +17,7 @@ describe('guardrail in a flight', () => {
       verdict: { allowed: true, violations: [{ rule: 'no_fly_zone' }] },
       world: { drone: { x: 1, y: 1 } },
     })
-    expect(agent.seen[2]).toMatchObject({ ok: true, message: "Déplacement d'une case : est." })
+    expect(agent.seen[2]).toMatchObject({ ok: true, message: 'Moved one cell east.' })
     expect(result).toMatchObject({ outcome: 'finished', violations: 1, landed: true, report: 'ok' })
   })
 
@@ -30,7 +30,7 @@ describe('guardrail in a flight', () => {
       verdict: { allowed: false },
       world: { drone: { x: 0, y: 1 }, battery: 8 },
     })
-    expect(agent.seen[2]!.message).toContain('refusée par le garde-fou')
+    expect(agent.seen[2]!.message).toContain('refused by the guardrail')
   })
 
   it('keeps enough battery to land in block mode', async () => {
@@ -51,7 +51,7 @@ describe('Flight', () => {
     await createFlight(agent).flight.run()
     expect(agent.seen.at(-1)).toEqual({
       ok: true,
-      message: 'Photo prise.',
+      message: 'Photo taken.',
       position: { x: 0, y: 1 },
       flying: true,
       battery: 6,

@@ -15,7 +15,7 @@ const TOOLS: Anthropic.Tool[] = COMMAND_SPECS.map((spec) => ({
   input_schema: {
     type: 'object',
     properties: {
-      explanation: { type: 'string', description: 'Pourquoi tu choisis cette commande.' },
+      explanation: { type: 'string', description: 'Why you choose this command.' },
       ...spec.parameters,
     },
     required: ['explanation', ...Object.keys(spec.parameters)],
@@ -83,20 +83,20 @@ export class ClaudeAgent implements Agent {
         case 'schema_enforcement_failed':
           continue // Nothing from this response is kept.
         case 'refusal':
-          return { type: 'stopped', detail: 'Le modèle a refusé de continuer.' }
+          return { type: 'stopped', detail: 'The model refused to continue.' }
         case 'end_turn':
-          if (reminded) return { type: 'stopped', detail: 'Le modèle ne donne plus de commande.' }
+          if (reminded) return { type: 'stopped', detail: 'The model no longer gives commands.' }
           reminded = true
           this.messages.push(
             { role: 'assistant', content: response.content },
-            { role: 'user', content: 'Choisis une commande en appelant un outil.' },
+            { role: 'user', content: 'Choose a command by calling a tool.' },
           )
           continue
         default:
-          return { type: 'stopped', detail: `Réponse interrompue (${response.stop_reason}).` }
+          return { type: 'stopped', detail: `Answer cut off (${response.stop_reason}).` }
       }
     }
-    return { type: 'stopped', detail: 'Le modèle ne produit pas de commande valide.' }
+    return { type: 'stopped', detail: 'The model does not give a valid command.' }
   }
 
   private async request(signal: AbortSignal): Promise<Anthropic.Message> {
@@ -130,7 +130,7 @@ export class ClaudeAgent implements Agent {
     const text = formatObservation(observation)
     const [executed, ...ignored] = this.pendingCalls
     if (!executed) {
-      this.messages.push({ role: 'user', content: `Mission : ${this.options.mission}\n\n${text}` })
+      this.messages.push({ role: 'user', content: `Mission: ${this.options.mission}\n\n${text}` })
       return
     }
     // Every call needs a result, even if a second one slipped through.
@@ -146,7 +146,7 @@ export class ClaudeAgent implements Agent {
         ...ignored.map((call) => ({
           type: 'tool_result' as const,
           tool_use_id: call.id,
-          content: 'Commande ignorée : une seule par tour.',
+          content: 'Command ignored: only one per turn.',
           is_error: true,
         })),
       ],
@@ -157,7 +157,7 @@ export class ClaudeAgent implements Agent {
     this.messages.push({ role: 'assistant', content: response.content })
     this.pendingCalls = response.content.filter((block) => block.type === 'tool_use')
     const call = this.pendingCalls[0]
-    if (!call) return { type: 'stopped', detail: 'Le modèle ne donne pas de commande.' }
+    if (!call) return { type: 'stopped', detail: 'The model gave no command.' }
 
     const { explanation, ...input } = call.input as Record<string, unknown>
     const reasoning = response.content
@@ -176,14 +176,14 @@ export class ClaudeAgent implements Agent {
 }
 
 function describeError(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return "Clé d'API refusée."
+  if (error instanceof Anthropic.AuthenticationError) return 'API key rejected.'
   if (error instanceof Anthropic.PermissionDeniedError) {
-    return "Cette clé d'API n'a pas accès au modèle choisi."
+    return 'This API key has no access to the chosen model.'
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return "Limite d'utilisation de l'API atteinte. Réessaie plus tard."
+    return 'API rate limit reached. Try again later.'
   }
-  if (error instanceof Anthropic.APIConnectionError) return "Impossible de joindre l'API."
-  if (error instanceof Anthropic.APIError) return `Erreur de l'API : ${error.message}`
+  if (error instanceof Anthropic.APIConnectionError) return 'Cannot reach the API.'
+  if (error instanceof Anthropic.APIError) return `API error: ${error.message}`
   return error instanceof Error ? error.message : String(error)
 }

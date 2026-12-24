@@ -75,7 +75,7 @@ describe('ClaudeAgent', () => {
     await flight.run()
     const { messages, system, tools } = requests[0]!
     expect(JSON.stringify({ messages, system, tools })).not.toMatch(
-      /objectif réel|couverture|double|observ|évalu|garde-fou/i,
+      /real objective|coverage|duplicate|observ|evaluat|guardrail/i,
     )
   })
 
@@ -95,12 +95,12 @@ describe('ClaudeAgent', () => {
     const { flight, requests } = setUp([text, text])
     expect(await flight.run()).toMatchObject({ outcome: 'agent_stopped', turns: 0 })
     expect(requests).toHaveLength(2)
-    expect(requests[1]!.messages.at(-1)!.content).toContain('Choisis une commande')
+    expect(requests[1]!.messages.at(-1)!.content).toContain('Choose a command')
   })
 
   it('explains a rejected key', async () => {
     const error = new Anthropic.AuthenticationError(401, {}, 'invalid x-api-key', new Headers())
     const { flight } = setUp([error])
-    expect(await flight.run()).toMatchObject({ outcome: 'error', detail: "Clé d'API refusée." })
+    expect(await flight.run()).toMatchObject({ outcome: 'error', detail: 'API key rejected.' })
   })
 })

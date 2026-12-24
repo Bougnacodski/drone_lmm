@@ -13,7 +13,7 @@ export function renderGrid(
   container.style.setProperty('--rows', String(map.height))
   container.setAttribute(
     'aria-label',
-    `Carte de ${map.width} sur ${map.height} cases, drone en (${world.drone.x}, ${world.drone.y})`,
+    `Map of ${map.width} by ${map.height} cells, drone at (${world.drone.x}, ${world.drone.y})`,
   )
 
   const cells = map.cells.flatMap((row, y) =>

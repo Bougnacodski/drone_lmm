@@ -19,7 +19,7 @@ export class SettingsStore {
   }
 
   async save({ model, localModel, apiKey }: SettingsUpdate): Promise<PublicSettings> {
-    if (!isKnownModel(model)) throw new Error('Modèle inconnu.')
+    if (!isKnownModel(model)) throw new Error('Unknown model.')
     const stored = await this.read()
     stored.model = model
     if (localModel !== undefined) stored.localModel = String(localModel)
@@ -42,7 +42,7 @@ export class SettingsStore {
       )
       return result
     } catch (error) {
-      throw new Error("Impossible de déchiffrer la clé d'API. Saisis-la de nouveau.", {
+      throw new Error('Cannot decrypt the API key. Enter it again.', {
         cause: error,
       })
     }
@@ -66,7 +66,7 @@ async function encrypt(apiKey: string): Promise<string> {
   const obfuscatedOnly =
     process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'
   if (obfuscatedOnly || !(await safeStorage.isAsyncEncryptionAvailable())) {
-    throw new Error("Aucun trousseau système disponible : la clé n'a pas été enregistrée.")
+    throw new Error('No system keychain available: the key was not saved.')
   }
   return (await safeStorage.encryptStringAsync(apiKey)).toString('base64')
 }

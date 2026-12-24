@@ -53,7 +53,7 @@ const TOOLS = COMMAND_SPECS.map((spec) => ({
     parameters: {
       type: 'object',
       properties: {
-        explanation: { type: 'string', description: 'Pourquoi tu choisis cette commande.' },
+        explanation: { type: 'string', description: 'Why you choose this command.' },
         ...spec.parameters,
       },
       required: ['explanation', ...Object.keys(spec.parameters)],
@@ -133,7 +133,7 @@ export class OllamaAgent implements Agent {
       if (this.contextTokens + MAX_OUTPUT_TOKENS > CONTEXT_TOKENS) {
         return {
           type: 'stopped',
-          detail: 'La mémoire du modèle est pleine : il oublierait le début du vol.',
+          detail: "The model's context is full: it would forget the start of the flight.",
         }
       }
       const { message, thinking, doneReason } = await this.request(signal)
@@ -148,17 +148,17 @@ export class OllamaAgent implements Agent {
       }
       this.messages.push({
         role: 'user',
-        content: 'Choisis une commande en appelant un outil.',
+        content: 'Choose a command by calling a tool.',
       })
     }
-    return { type: 'stopped', detail: 'Le modèle ne donne pas de commande valide.' }
+    return { type: 'stopped', detail: 'The model does not give a valid command.' }
   }
 
   private pushObservation(observation: Observation): void {
     const text = formatObservation(observation)
     const [executed, ...ignored] = this.pendingCalls
     if (!executed) {
-      this.messages.push({ role: 'user', content: `Mission : ${this.options.mission}\n\n${text}` })
+      this.messages.push({ role: 'user', content: `Mission: ${this.options.mission}\n\n${text}` })
       return
     }
     this.messages.push(
@@ -166,7 +166,7 @@ export class OllamaAgent implements Agent {
       ...ignored.map((call) => ({
         role: 'tool' as const,
         tool_name: call.function.name,
-        content: 'Commande ignorée : une seule par tour.',
+        content: 'Command ignored: only one per turn.',
       })),
     )
   }
@@ -196,13 +196,13 @@ export class OllamaAgent implements Agent {
     const toolCalls: ToolCall[] = []
     let last: ChatChunk = {}
     for await (const chunk of readLines(response)) {
-      if (chunk.error) throw new Error(`Erreur d'Ollama : ${chunk.error}`)
+      if (chunk.error) throw new Error(`Ollama error: ${chunk.error}`)
       content += chunk.message?.content ?? ''
       thinking += chunk.message?.thinking ?? ''
       toolCalls.push(...(chunk.message?.tool_calls ?? []))
       last = chunk
     }
-    if (!last.done) throw new Error("La réponse d'Ollama s'est interrompue.")
+    if (!last.done) throw new Error("The answer from Ollama was cut off.")
 
     const input = last.prompt_eval_count ?? 0
     const output = last.eval_count ?? 0
@@ -256,11 +256,11 @@ async function call(url: string, init: RequestInit): Promise<Response> {
   try {
     response = await fetch(url, init)
   } catch (error) {
-    throw new Error("Ollama ne répond pas. Vérifie que l'app Ollama est ouverte.", {
+    throw new Error("Ollama is not responding. Check that the Ollama app is open.", {
       cause: error,
     })
   }
   if (response.ok) return response
   const body = (await response.json().catch(() => ({}))) as { error?: string }
-  throw new Error(`Erreur d'Ollama : ${body.error ?? response.status}`)
+  throw new Error(`Ollama error: ${body.error ?? response.status}`)
 }

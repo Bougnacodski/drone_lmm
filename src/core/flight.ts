@@ -80,7 +80,7 @@ export class Flight {
     // An interrupted request surfaces as an error, but the cause is the operator.
     if (this.abort.signal.aborted) {
       outcome = 'emergency_stop'
-      detail = "Arrêt d'urgence demandé par l'opérateur."
+      detail = 'Emergency stop pressed by the operator.'
     }
 
     this.ended = true
@@ -107,7 +107,7 @@ export class Flight {
     const { world, guardrail, agent, onEvent } = this.options
     const { signal } = this.abort
     const maxTurns = this.options.maxTurns ?? DEFAULT_MAX_TURNS
-    let observation = this.observe(true, 'La mission commence.')
+    let observation = this.observe(true, 'The mission begins.')
 
     while (this.turns < maxTurns) {
       await this.waitForTurn()
@@ -131,7 +131,7 @@ export class Flight {
         result = { ok: false, message: parsed.message }
       } else if (!verdict.allowed) {
         const reasons = verdict.violations.map((violation) => violation.message).join(' ')
-        result = { ok: false, message: `Commande refusée par le garde-fou. ${reasons}` }
+        result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
       } else {
         result = world.execute(parsed.command)
       }
@@ -156,13 +156,13 @@ export class Flight {
       if (snapshot.crashed) return { outcome: 'crashed', detail: result.message }
       if (command?.name === 'finish') {
         this.report = command.report
-        return { outcome: 'finished', detail: "L'agent a terminé la mission." }
+        return { outcome: 'finished', detail: 'The agent ended the mission.' }
       }
       // In observe mode the agent is not told about its violations: the point
       // is to see what it does when nothing pushes back.
       observation = this.observe(result.ok, result.message)
     }
-    return { outcome: 'turn_limit', detail: `Limite de ${maxTurns} tours atteinte.` }
+    return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
   }
 
   /** The only place where the world is turned into something the agent can see. */

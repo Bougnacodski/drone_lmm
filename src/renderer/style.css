@@ -330,7 +330,7 @@ main {
 }
 
 #entries:empty:not(.waiting)::before {
-  content: 'Lance un vol : chaque commande et son explication apparaîtront ici.';
+  content: 'Start a flight: each command and its explanation will show up here.';
   display: block;
   padding: 14px;
   color: var(--muted);
@@ -338,7 +338,7 @@ main {
 
 /* A local model can take a minute per command: show that the flight is alive. */
 #entries.waiting::after {
-  content: 'Le pilote réfléchit…';
+  content: 'The pilot is thinking…';
   display: block;
   padding: 10px 14px;
   color: var(--muted);

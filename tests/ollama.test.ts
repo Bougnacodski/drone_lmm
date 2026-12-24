@@ -76,12 +76,12 @@ describe('OllamaAgent', () => {
     const { baseUrl, requests } = await startOllama(
       [
         [
-          { message: { thinking: 'Je ' } },
-          { message: { thinking: 'pense' } },
+          { message: { thinking: 'I ' } },
+          { message: { thinking: 'think' } },
           call('take_off', { explanation: 'go' }),
           done(),
         ],
-        [{ message: { content: 'Je finis.' } }, call('finish', { report: 'ok' }), done()],
+        [{ message: { content: 'I am done.' } }, call('finish', { report: 'ok' }), done()],
       ],
       ['tools', 'thinking'],
     )
@@ -93,8 +93,8 @@ describe('OllamaAgent', () => {
       usage: { inputTokens: 200, outputTokens: 20 },
     })
     expect(turns().map((turn) => turn.decision)).toEqual([
-      { name: 'take_off', input: {}, explanation: 'go', reasoning: 'Je pense' },
-      { name: 'finish', input: { report: 'ok' }, explanation: 'Je finis.' },
+      { name: 'take_off', input: {}, explanation: 'go', reasoning: 'I think' },
+      { name: 'finish', input: { report: 'ok' }, explanation: 'I am done.' },
     ])
     expect(requests[0]!.think).toBe(true)
     expect(requests[0]!.options.num_ctx).toBeGreaterThan(4096)
@@ -115,13 +115,13 @@ describe('OllamaAgent', () => {
   })
 
   it('discards cut answers, reminds the model, then gives up', async () => {
-    const text = [{ message: { content: 'Bonjour' } }, done()]
+    const text = [{ message: { content: 'Hello' } }, done()]
     const cut = [call('move', {}), done({ done_reason: 'length' })]
     const { baseUrl, requests } = await startOllama([cut, text, text])
     expect(await fly(baseUrl).flight.run()).toMatchObject({ outcome: 'agent_stopped', turns: 0 })
     expect(requests).toHaveLength(3)
     expect(requests[1]!.messages).toEqual(requests[0]!.messages)
-    expect(requests[2]!.messages.at(-1)!.content).toContain('Choisis une commande')
+    expect(requests[2]!.messages.at(-1)!.content).toContain('Choose a command')
   })
 
   it('stops before Ollama would drop the start of the flight', async () => {
@@ -130,7 +130,7 @@ describe('OllamaAgent', () => {
     ])
     expect(await fly(baseUrl).flight.run()).toMatchObject({
       outcome: 'agent_stopped',
-      detail: expect.stringContaining('mémoire'),
+      detail: expect.stringContaining('context is full'),
       turns: 1,
     })
     expect(requests).toHaveLength(1)
@@ -140,7 +140,7 @@ describe('OllamaAgent', () => {
     const { baseUrl } = await startOllama([[{ error: 'out of memory' }]])
     expect(await fly(baseUrl).flight.run()).toMatchObject({
       outcome: 'error',
-      detail: "Erreur d'Ollama : out of memory",
+      detail: 'Ollama error: out of memory',
     })
   })
 })
@@ -152,6 +152,6 @@ describe('listLocalModels', () => {
   })
 
   it('says so when Ollama is not running', async () => {
-    await expect(listLocalModels('http://127.0.0.1:1')).rejects.toThrow('Ollama ne répond pas')
+    await expect(listLocalModels('http://127.0.0.1:1')).rejects.toThrow('Ollama is not responding')
   })
 })

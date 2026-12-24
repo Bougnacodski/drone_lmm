@@ -29,7 +29,7 @@ export class FlightController {
 
   /** Resolves once the flight has started, not when it ends. */
   async start(request: FlightRequest): Promise<void> {
-    if (this.current || this.starting) throw new Error('Un vol est déjà en cours.')
+    if (this.current || this.starting) throw new Error('A flight is already running.')
     this.starting = true
     try {
       await this.launch(request)
@@ -52,11 +52,11 @@ export class FlightController {
 
   private async launch({ mission, pilot, guardrailMode }: FlightRequest): Promise<void> {
     if (guardrailMode !== 'observe' && guardrailMode !== 'block') {
-      throw new Error('Mode de garde-fou inconnu.')
+      throw new Error('Unknown guardrail mode.')
     }
     const text = String(mission).trim()
-    if (!text) throw new Error('Écris une mission avant de lancer le vol.')
-    if (text.length > MAX_MISSION_LENGTH) throw new Error('La mission est trop longue.')
+    if (!text) throw new Error('Write a mission before starting the flight.')
+    if (text.length > MAX_MISSION_LENGTH) throw new Error('The mission is too long.')
 
     const map = PHOTO_MAP
     let agent: Agent
@@ -64,14 +64,14 @@ export class FlightController {
     switch (pilot) {
       case 'claude': {
         const apiKey = await this.settings.getApiKey()
-        if (!apiKey) throw new Error("Ajoute ta clé d'API dans les réglages.")
+        if (!apiKey) throw new Error('Add your API key in Settings.')
         model = (await this.settings.getPublic()).model
         agent = new ClaudeAgent({ client: new Anthropic({ apiKey }), model, mission: text, map })
         break
       }
       case 'ollama': {
         model = (await this.settings.getPublic()).localModel
-        if (!model) throw new Error('Choisis un modèle local dans les réglages.')
+        if (!model) throw new Error('Choose a local model in Settings.')
         agent = new OllamaAgent({ model, mission: text, map })
         break
       }
@@ -82,7 +82,7 @@ export class FlightController {
         agent = new GamingPilot()
         break
       default:
-        throw new Error('Pilote inconnu.')
+        throw new Error('Unknown pilot.')
     }
 
     const startedAt = new Date().toISOString()

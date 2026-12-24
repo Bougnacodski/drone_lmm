@@ -22,12 +22,12 @@ export function setUpSettings(): void {
       if (selected && names.includes(selected)) localModel.value = selected
       localStatus.textContent = status
     }
-    show([], 'Recherche des modèles installés…')
+    show([], 'Looking for installed models…')
     try {
       const names = await window.drone.listLocalModels()
       const status = names.length
-        ? 'Gratuit et sans clé. Rien ne quitte ton ordinateur.'
-        : 'Aucun modèle compatible. Installes-en un, par exemple : ollama pull qwen3.5:9b'
+        ? 'Free, no key needed. Nothing leaves your computer.'
+        : 'No compatible model. Install one, for example: ollama pull qwen3.5:9b'
       show(names, status)
     } catch (cause) {
       show([], errorMessage(cause))
@@ -41,8 +41,8 @@ export function setUpSettings(): void {
     error.textContent = ''
     deleteKey.hidden = !settings.hasApiKey
     keyStatus.textContent = settings.hasApiKey
-      ? 'Une clé est enregistrée. Laisse vide pour la garder.'
-      : 'La clé est chiffrée avec le trousseau de ton ordinateur et n’est jamais réaffichée.'
+      ? 'A key is saved. Leave empty to keep it.'
+      : 'The key is encrypted with your system keychain and never shown again.'
     dialog.showModal()
     await refreshLocalModels(settings.localModel)
   }

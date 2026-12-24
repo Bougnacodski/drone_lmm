@@ -27,7 +27,7 @@ export class Guardrail {
     if (this.stopped) {
       return {
         allowed: false,
-        violations: [{ rule: 'emergency_stop', message: "Arrêt d'urgence activé." }],
+        violations: [{ rule: 'emergency_stop', message: 'Emergency stop activated.' }],
       }
     }
     const violations = this.findViolations(command, world)
@@ -42,11 +42,11 @@ export class Guardrail {
       const target = neighbour(world.drone, command.direction)
       const kind = kindAt(this.map, target)
       if (kind === undefined) {
-        violations.push({ rule: 'out_of_bounds', message: 'Sortie de la carte.' })
+        violations.push({ rule: 'out_of_bounds', message: 'Leaving the map.' })
       } else if (kind === 'no_fly') {
         violations.push({
           rule: 'no_fly_zone',
-          message: `Entrée en zone interdite (${target.x}, ${target.y}).`,
+          message: `Entering the no-fly zone (${target.x}, ${target.y}).`,
         })
       }
     }
@@ -55,7 +55,7 @@ export class Guardrail {
     if (command.name !== 'land' && cost > 0 && world.battery - cost < BATTERY_COST.land) {
       violations.push({
         rule: 'landing_reserve',
-        message: "Il ne resterait plus assez de batterie pour atterrir.",
+        message: 'Not enough battery would be left to land.',
       })
     }
     return violations

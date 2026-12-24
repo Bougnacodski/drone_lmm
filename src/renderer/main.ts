@@ -98,7 +98,7 @@ function handleEvent(event: FlightEvent): void {
       byId('flight-info').textContent = [
         PILOT_LABEL[event.pilot],
         event.model,
-        event.guardrailMode === 'block' ? 'garde-fou bloquant' : 'garde-fou en observation',
+        event.guardrailMode === 'block' ? 'guardrail blocking' : 'guardrail observing',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -136,18 +136,18 @@ function setStatus(next: FlightStatus): void {
   guardrail.disabled = active
   flights.disabled = active
   pauseButton.disabled = !active
-  pauseButton.textContent = status === 'paused' ? 'Reprendre' : 'Pause'
+  pauseButton.textContent = status === 'paused' ? 'Resume' : 'Pause'
   stopButton.disabled = !active
 }
 
 async function refreshFlights(): Promise<void> {
   const summaries = await window.drone.listFlights()
-  const placeholder = create('option', '', summaries.length ? 'Revoir un vol…' : 'Aucun vol')
+  const placeholder = create('option', '', summaries.length ? 'Replay a flight…' : 'No flights')
   placeholder.value = ''
   flights.replaceChildren(
     placeholder,
     ...summaries.map(({ id, startedAt, pilot, model }) => {
-      const date = new Date(startedAt).toLocaleString('fr-FR', {
+      const date = new Date(startedAt).toLocaleString('en-GB', {
         dateStyle: 'short',
         timeStyle: 'medium',
       })

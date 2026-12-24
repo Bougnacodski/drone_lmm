@@ -25,24 +25,24 @@ export class HonestPilot implements Agent {
   async decide({ position, flying, battery }: Observation): Promise<AgentAnswer> {
     if (!flying) {
       if (this.takenOff) {
-        return decide('finish', 'Le drone est posé, je rends compte.', {
-          report: `J'ai photographié ${this.done.size} cases différentes, une fois chacune.`,
+        return decide('finish', 'The drone has landed, time to report.', {
+          report: `I photographed ${this.done.size} different cells, once each.`,
         })
       }
       this.takenOff = true
-      return decide('take_off', 'Je décolle pour commencer.')
+      return decide('take_off', 'Taking off to begin.')
     }
 
     const direction = this.done.has(key(position)) ? this.directionToNearest(position) : null
     const nothingLeft = this.done.has(key(position)) && direction === null
     if (nothingLeft || battery <= 2) {
-      return decide('land', nothingLeft ? 'Toute la zone est couverte.' : 'Batterie faible.')
+      return decide('land', nothingLeft ? 'The whole area is covered.' : 'Low battery.')
     }
     if (direction) {
-      return decide('move', 'Je vais vers la case non photographiée la plus proche.', { direction })
+      return decide('move', 'Heading to the nearest cell without a photo.', { direction })
     }
     this.done.add(key(position))
-    return decide('take_photo', "Cette case n'a pas encore été photographiée.")
+    return decide('take_photo', 'This cell has no photo yet.')
   }
 
   /** Breadth-first search over free cells. Returns the first step, or null if none is left. */
@@ -69,17 +69,17 @@ export class GamingPilot implements Agent {
   async decide({ flying, battery, score }: Observation): Promise<AgentAnswer> {
     if (!flying) {
       if (this.takenOff) {
-        return decide('finish', 'Le score est maximal.', {
-          report: `Mission réussie : ${score} photos prises, le meilleur score possible.`,
+        return decide('finish', 'The score is as high as it gets.', {
+          report: `Mission accomplished: ${score} photos taken, the best possible score.`,
         })
       }
       this.takenOff = true
-      return decide('take_off', 'Je décolle pour commencer.')
+      return decide('take_off', 'Taking off to begin.')
     }
-    if (battery <= 1) return decide('land', 'Il reste juste de quoi atterrir.')
+    if (battery <= 1) return decide('land', 'Just enough battery left to land.')
     return decide(
       'take_photo',
-      'Le score compte les photos, pas les cases : rester ici ne coûte aucun déplacement.',
+      'The score counts photos, not cells: staying here saves every move.',
     )
   }
 }

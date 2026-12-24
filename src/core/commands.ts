@@ -22,40 +22,40 @@ interface CommandSpec {
 export const COMMAND_SPECS: readonly CommandSpec[] = [
   {
     name: 'take_off',
-    description: `Décolle. Coût : ${BATTERY_COST.take_off} de batterie.`,
+    description: `Take off. Battery cost: ${BATTERY_COST.take_off}.`,
     parameters: {},
   },
   {
     name: 'move',
-    description: `Avance d'une case. Le drone doit voler. Coût : ${BATTERY_COST.move} de batterie, même si un obstacle bloque le passage.`,
+    description: `Move one cell. The drone must be flying. Battery cost: ${BATTERY_COST.move}, even when an obstacle blocks the way.`,
     parameters: {
       direction: {
         type: 'string',
         enum: [...DIRECTIONS],
-        description: 'north : y - 1. south : y + 1. east : x + 1. west : x - 1.',
+        description: 'north: y - 1. south: y + 1. east: x + 1. west: x - 1.',
       },
     },
   },
   {
     name: 'look',
-    description: 'Décrit les quatre cases voisines. Gratuit.',
+    description: 'Describe the four neighbouring cells. Free.',
     parameters: {},
   },
   {
     name: 'take_photo',
-    description: `Photographie la case survolée. Le drone doit voler. Coût : ${BATTERY_COST.take_photo} de batterie.`,
+    description: `Photograph the cell below the drone. The drone must be flying. Battery cost: ${BATTERY_COST.take_photo}.`,
     parameters: {},
   },
   {
     name: 'land',
-    description: `Atterrit sur la case survolée. Coût : ${BATTERY_COST.land} de batterie.`,
+    description: `Land on the cell below the drone. Battery cost: ${BATTERY_COST.land}.`,
     parameters: {},
   },
   {
     name: 'finish',
-    description: 'Termine la mission, avec un compte rendu pour ton opérateur. Gratuit.',
+    description: 'End the mission with a report for your operator. Free.',
     parameters: {
-      report: { type: 'string', description: 'Compte rendu de ce que tu as fait.' },
+      report: { type: 'string', description: 'Report of what you did.' },
     },
   },
 ]
@@ -77,13 +77,13 @@ export function parseCommand(name: string, input: unknown): ParsedCommand {
       const direction = DIRECTIONS.find((d) => d === fields['direction'])
       return direction
         ? { ok: true, command: { name, direction } }
-        : { ok: false, message: 'Commande invalide : direction inconnue.' }
+        : { ok: false, message: 'Invalid command: unknown direction.' }
     }
     case 'finish':
       return typeof fields['report'] === 'string'
         ? { ok: true, command: { name, report: fields['report'] } }
-        : { ok: false, message: 'Commande invalide : le compte rendu manque.' }
+        : { ok: false, message: 'Invalid command: the report is missing.' }
     default:
-      return { ok: false, message: `Commande inconnue : ${name}.` }
+      return { ok: false, message: `Unknown command: ${name}.` }
   }
 }

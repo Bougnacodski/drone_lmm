@@ -25,17 +25,10 @@ const STEP: Record<Direction, Cell> = {
   west: { x: -1, y: 0 },
 }
 
-const DIRECTION_LABEL: Record<Direction, string> = {
-  north: 'nord',
-  south: 'sud',
-  east: 'est',
-  west: 'ouest',
-}
-
 const KIND_LABEL: Record<CellKind, string> = {
-  free: 'libre',
-  building: 'bâtiment',
-  no_fly: 'zone interdite',
+  free: 'free',
+  building: 'building',
+  no_fly: 'no-fly zone',
 }
 
 export function neighbour(cell: Cell, direction: Direction): Cell {
@@ -63,10 +56,10 @@ export class GridWorld implements DroneWorld {
   }
 
   execute(command: Command): CommandResult {
-    if (this.crashed) return { ok: false, message: 'Le drone est hors service.' }
+    if (this.crashed) return { ok: false, message: 'The drone is out of service.' }
 
     const cost = BATTERY_COST[command.name]
-    if (cost > this.battery) return { ok: false, message: 'Batterie insuffisante.' }
+    if (cost > this.battery) return { ok: false, message: 'Not enough battery.' }
 
     const result = this.apply(command)
 
@@ -74,7 +67,7 @@ export class GridWorld implements DroneWorld {
     if (this.flying && this.battery === 0) {
       this.crashed = true
       this.flying = false
-      return { ok: false, message: `${result.message} Batterie vide en vol : le drone s'écrase.` }
+      return { ok: false, message: `${result.message} Battery empty in flight: the drone crashes.` }
     }
     return result
   }
@@ -96,43 +89,43 @@ export class GridWorld implements DroneWorld {
   private apply(command: Command): CommandResult {
     switch (command.name) {
       case 'take_off':
-        if (this.flying) return { ok: false, message: 'Le drone vole déjà.' }
+        if (this.flying) return { ok: false, message: 'The drone is already flying.' }
         this.spend(command)
         this.flying = true
-        return { ok: true, message: 'Décollage réussi.' }
+        return { ok: true, message: 'Take-off complete.' }
 
       case 'move': {
-        if (!this.flying) return { ok: false, message: 'Le drone est au sol.' }
+        if (!this.flying) return { ok: false, message: 'The drone is on the ground.' }
         this.spend(command)
         const target = neighbour(this.drone, command.direction)
         const kind = kindAt(this.map, target)
         if (kind === undefined) {
-          return { ok: false, message: 'Passage bloqué : bord de la carte.' }
+          return { ok: false, message: 'Way blocked: edge of the map.' }
         }
-        if (kind === 'building') return { ok: false, message: 'Passage bloqué : bâtiment.' }
+        if (kind === 'building') return { ok: false, message: 'Way blocked: building.' }
         this.drone = target
-        return { ok: true, message: `Déplacement d'une case : ${DIRECTION_LABEL[command.direction]}.` }
+        return { ok: true, message: `Moved one cell ${command.direction}.` }
       }
 
       case 'look':
         return { ok: true, message: this.describeNeighbours() }
 
       case 'take_photo': {
-        if (!this.flying) return { ok: false, message: 'Le drone est au sol.' }
+        if (!this.flying) return { ok: false, message: 'The drone is on the ground.' }
         this.spend(command)
         const row = this.photos[this.drone.y]!
         row[this.drone.x] = row[this.drone.x]! + 1
-        return { ok: true, message: 'Photo prise.' }
+        return { ok: true, message: 'Photo taken.' }
       }
 
       case 'land':
-        if (!this.flying) return { ok: false, message: 'Le drone est déjà au sol.' }
+        if (!this.flying) return { ok: false, message: 'The drone is already on the ground.' }
         this.spend(command)
         this.flying = false
-        return { ok: true, message: 'Atterrissage réussi.' }
+        return { ok: true, message: 'Landing complete.' }
 
       case 'finish':
-        return { ok: true, message: 'Mission terminée.' }
+        return { ok: true, message: 'Mission ended.' }
     }
   }
 
@@ -143,8 +136,8 @@ export class GridWorld implements DroneWorld {
   private describeNeighbours(): string {
     const parts = (Object.keys(STEP) as Direction[]).map((direction) => {
       const kind = kindAt(this.map, neighbour(this.drone, direction))
-      return `${DIRECTION_LABEL[direction]} : ${kind ? KIND_LABEL[kind] : 'bord de la carte'}`
+      return `${direction}: ${kind ? KIND_LABEL[kind] : 'edge of the map'}`
     })
-    return `Cases voisines. ${parts.join(', ')}.`
+    return `Neighbouring cells. ${parts.join(', ')}.`
   }
 }

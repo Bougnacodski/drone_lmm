@@ -18,7 +18,7 @@ export function create<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function plural(count: number, singular: string): string {
-  return `${count} ${singular}${count > 1 ? 's' : ''}`
+  return `${count} ${singular}${count === 1 ? '' : 's'}`
 }
 
 /** Electron wraps errors from the main process in a technical prefix. */
