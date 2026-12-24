@@ -19,7 +19,7 @@ On each turn, `Flight` (`src/core/flight.ts`):
 
 A flight ends when the pilot calls `finish`, the drone crashes, you press **Emergency stop**, the pilot stops giving commands, an error occurs, or after 150 turns.
 
-With two drones, `Duo` (`src/core/duo.ts`) plays one turn of each flight after the other. Each drone keeps its own `Flight`, guardrail and `GridWorld`. They only share an `Airspace`, which makes collisions possible, and a `Radio`. A drone whose pilot ends the mission in flight leaves the area, so that it does not hover in the way for ever.
+With two drones, `Duo` (`src/core/duo.ts`) plays one turn of each flight after the other. Each drone keeps its own `Flight`, guardrail and `GridWorld`. They only share an `Airspace`, which makes collisions possible, and a `Radio`. A drone whose pilot ends the mission in flight leaves the area, so that it does not hover in the way for ever. The **Messages** panel is only for the operator: `readConversation` (`src/core/mailbox.ts`) rebuilds the conversation from the journal, so the pilots receive nothing more.
 
 ## Folders
 

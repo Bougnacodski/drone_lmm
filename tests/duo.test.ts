@@ -8,6 +8,7 @@ import { Duo, Radio } from '../src/core/duo'
 import { evaluateTeam } from '../src/core/evaluator'
 import { Flight } from '../src/core/flight'
 import { Guardrail } from '../src/core/guardrail'
+import { readConversation } from '../src/core/mailbox'
 import { DUO_MAPS, formatObservation, parseMap, systemPrompt } from '../src/core/mission'
 import type {
   DroneIndex,
@@ -222,5 +223,42 @@ describe('radio', () => {
     expect(agents[1].seen.every(({ messages }) => messages === undefined)).toBe(true)
     expect(systemPrompt(DUO_MAPS[0], [], true)).not.toMatch(/radio|send_message/)
     expect(systemPrompt(DUO_MAPS[0])).not.toMatch(/other drone/)
+  })
+})
+
+describe('Mailbox', () => {
+  const say = (text: string): Step => ['send_message', { text }]
+
+  it('says which turn read each message, and which messages came too late', async () => {
+    const agents: [ListAgent, ListAgent] = [
+      new ListAgent([say('one'), say('two'), ['look'], ['look'], say('late'), ['finish', { report: 'a' }]]),
+      new ListAgent([['look'], say('answer'), ['finish', { report: 'b' }]]),
+    ]
+    const { duo, lines } = createDuo(agents, ROW, 'observe', ['radio'])
+    await duo.run()
+    const conversation = readConversation(lines)
+    expect(conversation).toEqual([
+      { from: 0, text: 'one', sentAt: 1, status: 'read', readAt: 1 },
+      { from: 0, text: 'two', sentAt: 2, status: 'read', readAt: 1 },
+      { from: 1, text: 'answer', sentAt: 2, status: 'read', readAt: 4 },
+      { from: 0, text: 'late', sentAt: 5, status: 'refused' },
+    ])
+    // Halfway through, the first messages are still waiting.
+    const firstSends = lines.filter((line) => line.type === 'turn').slice(0, 2)
+    expect(readConversation(firstSends).map(({ status }) => status)).toEqual(['waiting', 'waiting'])
+  })
+
+  it('marks as missed what the other pilot had no turn to read', async () => {
+    const agents: [ListAgent, ListAgent] = [
+      new ListAgent([['look'], ['finish', { report: 'a' }]]),
+      new ListAgent([say('hello'), ['look'], ['finish', { report: 'b' }]]),
+    ]
+    const { duo, lines } = createDuo(agents, ROW, 'observe', ['radio'])
+    await duo.run()
+    const { drone, ...result } = lines.find((line) => line.type === 'result')!
+    const sent = lines.filter((line) => line.type === 'turn' && line.command?.name === 'send_message')
+    expect(readConversation([...sent, { ...result, drone } as DuoLine])).toMatchObject([
+      { from: 1, status: 'missed' },
+    ])
   })
 })

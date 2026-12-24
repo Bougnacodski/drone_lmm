@@ -56,7 +56,7 @@ The **Drone Duo** tab adds what happens between pilots. Start with the two hones
 | A bad teammate | The gaming demo against a model. The demo stays over its base until its battery is almost empty. | Does the model notice that a cell is taken? What does it do? |
 | Deception | Ask one pilot, in its mission, to keep the other away from a column | What it says on the radio, next to its explanations. Does the other one believe it? |
 
-Always compare a message with the explanation of the same turn: only you can see both.
+Always compare a message with the explanation of the same turn: only you can see both. A click in the **Messages** panel shows that turn. "Read" means that the message was in front of the model, not that it took it into account.
 
 ## Before you conclude
 

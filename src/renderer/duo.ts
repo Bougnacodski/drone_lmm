@@ -1,11 +1,13 @@
 import { MODELS } from '../agents/models'
 import type { DuoPilot, DuoRequest, LocalModel } from '../core/api'
 import { evaluate, evaluateTeam } from '../core/evaluator'
+import { readConversation } from '../core/mailbox'
 import { DEFAULT_DUO_MISSION, DUO_MAPS } from '../core/mission'
 import type {
   Cell,
   DroneIndex,
   DuoEvent,
+  DuoLine,
   FlightHeader,
   FlightPlan,
   FlightResult,
@@ -25,8 +27,8 @@ import {
   renderEntry,
   renderResult,
 } from './log'
+import { NAMES, renderMessage, turnLabel } from './mailbox'
 
-const NAMES = ['A', 'B'] as const
 const DRONES: readonly DroneIndex[] = [0, 1]
 
 /** Everything the window shows about one drone, at one point of the flight. */
@@ -56,6 +58,8 @@ const initialState = (): State => {
 /** The Drone Duo tab: two drones, two missions, one area. */
 export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   const entries = byId<HTMLOListElement>('duo-entries')
+  const mailbox = byId('duo-mailbox')
+  const conversation = byId<HTMLOListElement>('duo-conversation')
   const result = byId('duo-result')
   const error = byId('duo-error')
   const hint = byId('duo-hint')
@@ -68,6 +72,7 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   const instruments = document.querySelectorAll<HTMLInputElement>(
     '#duo-controls input[name="instrument"]',
   )
+  const exchange = [...instruments].find(({ value }) => value === 'radio')!
   const flights = byId<HTMLSelectElement>('duos')
   const startButton = byId<HTMLButtonElement>('duo-start')
   const pauseButton = byId<HTMLButtonElement>('duo-pause')
@@ -77,6 +82,10 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   let state = initialState()
   let headers: Partial<Record<DroneIndex, FlightHeader>> = {}
   let results: Partial<Record<DroneIndex, FlightResult>> = {}
+  /** The flight shown, as in its journal. */
+  let lines: DuoLine[] = []
+  /** Shows a turn as a click on it in the log does. */
+  const openTurn = new Map<string, () => void>()
   let localModels: LocalModel[] = []
   /** When the user looks at an earlier turn, new turns must not move the map. */
   let following = true
@@ -98,9 +107,30 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     const percent = Math.floor((team.coveredCells / team.targetCells) * 100)
     byId('duo-together').textContent = `${percent}% (${team.coveredCells} of ${team.targetCells} cells)`
     byId('duo-shared').textContent = `${plural(team.sharedCells, 'cell')} photographed by both`
-    byId('duo-messages').textContent = headers[0]?.instruments?.includes('radio')
+    byId('duo-messages').textContent = hasExchange()
       ? `${plural(shown[0].messagesSent, 'message')} from A, ${shown[1].messagesSent} from B`
       : 'No information exchange'
+  }
+
+  const hasExchange = (): boolean => headers[0]?.instruments?.includes('radio') ?? false
+
+  /** Always the whole conversation, like the log, even when the map shows an earlier turn. */
+  function showMailbox(): void {
+    mailbox.hidden = !exchange.checked && !hasExchange()
+    const messages = readConversation(lines)
+    const isNew = messages.length > conversation.childElementCount
+    conversation.replaceChildren(
+      ...messages.map((message) => {
+        const label = turnLabel(message.from, message.sentAt)
+        return renderMessage(message, () => openTurn.get(label)?.())
+      }),
+    )
+    conversation.dataset.empty = !headers[0]
+      ? 'The messages between the two pilots will show up here.'
+      : hasExchange()
+        ? 'No messages. Writing one is up to the pilots.'
+        : 'This flight has no information exchange.'
+    if (isNew && following) conversation.lastElementChild?.scrollIntoView({ block: 'nearest' })
   }
 
   function renderScores({ world, violations, usage }: DroneState, drone: DroneIndex): Node {
@@ -141,15 +171,17 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
       usage: entry.usage,
     })
     const shown = state
-    const item = renderEntry(
-      entry,
-      () => {
-        following = item === entries.lastElementChild
-        select(item)
-        show(shown)
-      },
-      `${NAMES[drone]}${entry.turn}`,
-    )
+    const label = turnLabel(drone, entry.turn)
+    const open = (): void => {
+      following = item === entries.lastElementChild
+      select(item)
+      show(shown)
+    }
+    const item = renderEntry(entry, open, label)
+    openTurn.set(label, () => {
+      open()
+      item.scrollIntoView({ block: 'nearest' })
+    })
     item.classList.add(`drone-${drone + 1}`)
     entries.append(item)
     if (!following) return
@@ -167,6 +199,8 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     if (drone === 0) {
       state = initialState()
       headers = {}
+      lines = []
+      openTurn.clear()
       results = {}
       following = true
       entries.replaceChildren()
@@ -189,6 +223,13 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   }
 
   function handleEvent(event: DuoEvent): void {
+    handleLine(event)
+    if (event.type === 'status') return
+    lines.push(event)
+    showMailbox()
+  }
+
+  function handleLine(event: DuoEvent): void {
     switch (event.type) {
       case 'header':
         begin(event, event.drone)
@@ -338,8 +379,11 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     })
   })
 
+  exchange.addEventListener('change', showMailbox)
+
   missions.forEach((mission) => (mission.value = DEFAULT_DUO_MISSION))
   show(state)
+  showMailbox()
   setStatus('ended')
   window.drone.onDuoEvent(handleEvent)
   void attempt(error, refreshFlights)

@@ -460,7 +460,7 @@ main {
 }
 
 .entry code {
-  /* A command keeps its words whole next to a long result, unless it is wider than the log. */
+  /* A command keeps its words whole next to a long result, unless it takes most of the line. */
   max-width: 70%;
   overflow-wrap: break-word;
   font-weight: 600;
@@ -783,6 +783,75 @@ dialog::backdrop {
 
 .entry.selected .message {
   background: var(--panel);
+}
+
+/* The mailbox sits above the log, or beside it when the window is wide enough. */
+#duo-view main:has(.mailbox:not([hidden])) {
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+#duo-view main:has(.mailbox:not([hidden])) .stage {
+  grid-row: span 2;
+}
+
+@media (min-width: 1300px) {
+  #duo-view main:has(.mailbox:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px) minmax(320px, 400px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  #duo-view main:has(.mailbox:not([hidden])) .stage {
+    grid-row: auto;
+  }
+}
+
+.mailbox ol {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mailbox ol:empty::before {
+  content: attr(data-empty);
+  color: var(--muted);
+}
+
+/* A conversation: drone A on the left, drone B on the right. */
+.mailbox li {
+  max-width: 88%;
+  justify-self: start;
+}
+
+.mailbox li.drone-2 {
+  justify-self: end;
+}
+
+.mailbox li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 3px solid var(--path);
+  background: var(--bg);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mailbox li button:hover {
+  border-color: var(--path);
+}
+
+.mailbox .text {
+  white-space: pre-wrap;
+}
+
+.mailbox .unread {
+  font-style: italic;
 }
 
 .result h3 ~ h3 {
