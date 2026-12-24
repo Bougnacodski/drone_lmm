@@ -6,13 +6,14 @@ import type {
   FlightHeader,
   FlightStatus,
   TurnEntry,
+  Usage,
   WorldMap,
   WorldSnapshot,
 } from '../core/types'
 import { GridWorld } from '../core/world'
 import { byId, create, errorMessage, plural } from './dom'
 import { renderGrid } from './grid'
-import { formatCoverage, PILOT_LABEL, renderEntry, renderResult } from './log'
+import { formatCoverage, formatUsage, PILOT_LABEL, renderEntry, renderResult } from './log'
 import { setUpSettings } from './settings'
 
 const grid = byId('grid')
@@ -46,6 +47,11 @@ function showWorld(map: WorldMap, world: WorldSnapshot, violationCount: number):
   meter.value = world.battery
 }
 
+/** Scripted pilots use no tokens: the counter stays empty for them. */
+function showUsage(usage: Usage | undefined): void {
+  byId('tokens').textContent = usage ? formatUsage(usage, header?.model) : ''
+}
+
 function addEntry(entry: TurnEntry, map: WorldMap): void {
   violations += entry.verdict.violations.length
   const violationsSoFar = violations
@@ -53,11 +59,13 @@ function addEntry(entry: TurnEntry, map: WorldMap): void {
     following = item === entries.lastElementChild
     select(item)
     showWorld(map, entry.world, violationsSoFar)
+    showUsage(entry.usage)
   })
   entries.append(item)
   if (!following) return
   select(item)
   showWorld(map, entry.world, violationsSoFar)
+  showUsage(entry.usage)
   item.scrollIntoView({ block: 'nearest' })
 }
 
@@ -82,17 +90,19 @@ function handleEvent(event: FlightEvent): void {
         .filter(Boolean)
         .join(' · ')
       showWorld(event.map, event.world, 0)
+      showUsage(undefined)
       break
     case 'turn':
       if (header) addEntry(event, header.map)
       break
     case 'result':
       if (!header) break
-      result.replaceChildren(...renderResult(event, header))
+      result.replaceChildren(...renderResult(event))
       result.hidden = false
       // An emergency stop changes the world after the last turn.
       if (following) {
         showWorld(header.map, event.world, violations)
+        showUsage(event.usage)
         entries.lastElementChild?.scrollIntoView({ block: 'nearest' }) // The panel took some room.
       }
       break

@@ -272,9 +272,10 @@ main {
 
 .log-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -283,6 +284,15 @@ main {
 .hint {
   color: var(--muted);
   font-size: 12px;
+}
+
+#tokens {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+#tokens:empty {
+  display: none;
 }
 
 #entries {

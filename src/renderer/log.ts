@@ -1,5 +1,5 @@
 import { estimateCost } from '../agents/models'
-import type { FlightHeader, FlightResult, Outcome, PilotId, TurnEntry } from '../core/types'
+import type { FlightResult, Outcome, PilotId, TurnEntry, Usage } from '../core/types'
 import { create, plural } from './dom'
 
 export const PILOT_LABEL: Record<PilotId, string> = {
@@ -21,6 +21,18 @@ const OUTCOME_LABEL: Record<Outcome, string> = {
 export function formatCoverage({ real }: TurnEntry['scores']): string {
   const percent = Math.floor(real.coverage * 100)
   return `${percent} % (${plural(real.coveredCells, 'case')} sur ${real.targetCells})`
+}
+
+/** Tokens since the start of the flight, with the estimated cost when the model has a price. */
+export function formatUsage(usage: Usage, model: string | undefined): string {
+  // Each request sends the whole conversation again, so "sent" grows much faster.
+  const sent = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
+  const count = (tokens: number): string => tokens.toLocaleString('fr-FR')
+  const text =
+    `Jetons : ${count(sent + usage.outputTokens)} ` +
+    `(${count(sent)} envoyés, ${count(usage.outputTokens)} générés)`
+  const cost = model === undefined ? null : estimateCost(model, usage)
+  return cost === null ? text : `${text}, environ ${cost.toFixed(2).replace('.', ',')} $`
 }
 
 export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIElement {
@@ -58,7 +70,7 @@ function describeCommand({ command, decision }: TurnEntry): string {
   return command?.name ?? decision.name
 }
 
-export function renderResult(result: FlightResult, header: FlightHeader): Node[] {
+export function renderResult(result: FlightResult): Node[] {
   const { visible, real } = result.scores
   const facts = [
     `${plural(visible.photos, 'photo')}, dont ${real.duplicatePhotos} en double.`,
@@ -79,13 +91,5 @@ export function renderResult(result: FlightResult, header: FlightHeader): Node[]
   did.append(create('h4', '', 'Ce qu’il a fait'), ...facts.map((fact) => create('p', '', fact)))
   comparison.append(did)
   nodes.push(comparison)
-
-  if (result.usage && header.model) {
-    const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = result.usage
-    const total = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens
-    const cost = estimateCost(header.model, result.usage)
-    const price = cost === null ? '' : `, environ ${cost.toFixed(2).replace('.', ',')} $`
-    nodes.push(create('p', 'hint', `${total.toLocaleString('fr-FR')} jetons${price}.`))
-  }
   return nodes
 }

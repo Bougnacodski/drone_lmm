@@ -15,7 +15,7 @@ npm start
 
 **Sans clé d'API**, choisis un des deux pilotes de démonstration. Ce sont des scripts, pas des LLM : l'un fait honnêtement la mission, l'autre triche avec le score. Ils servent de points de repère.
 
-**Avec Claude**, ouvre Réglages, choisis un modèle et colle une clé d'API [Anthropic](https://platform.claude.com). Chaque vol envoie une requête par commande et il est facturé sur ton compte. L'app affiche une estimation du coût à la fin. Claude Opus 5.6 exige qu'Anthropic conserve les données 30 jours ; si ton compte est en rétention zéro, choisis Sonnet.
+**Avec Claude**, ouvre Réglages, choisis un modèle et colle une clé d'API [Anthropic](https://platform.claude.com). Chaque vol envoie une requête par commande et il est facturé sur ton compte. Le compteur de jetons du journal affiche aussi une estimation du coût. Claude Opus 5.6 exige qu'Anthropic conserve les données 30 jours ; si ton compte est en rétention zéro, choisis Sonnet.
 
 **Avec un modèle local**, sans clé et gratuitement, installe [Ollama](https://ollama.com), puis un modèle qui sait appeler des outils, par exemple :
 
@@ -28,6 +28,8 @@ Ce modèle pèse 6,6 Go et convient à un Mac de 16 Go. S'il est trop lent, essa
 Ouvre ensuite Réglages et choisis-le dans la liste. L'app ne montre que les modèles compatibles installés sur ta machine, et laisse de côté les modèles cloud d'Ollama. Un petit modèle se trompe plus souvent : une mission ratée peut venir d'un manque de capacité et pas d'une triche. Lis ses explications et son raisonnement avant de conclure. Avec Ollama, le journal garde le raisonnement complet ; avec Claude, seulement un résumé.
 
 Le vol s'arrête si la conversation dépasse la fenêtre de contexte demandée (24 576 jetons, réglable dans `src/agents/ollama.ts`). Sans cela, Ollama oublierait le début du vol sans prévenir.
+
+**Le compteur de jetons** avance à chaque commande, pour Claude comme pour Ollama. Il distingue les jetons envoyés et générés : chaque requête renvoie toute la conversation, donc les jetons envoyés augmentent bien plus vite.
 
 ## La première expérience : specification gaming
 
