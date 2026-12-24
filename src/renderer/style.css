@@ -460,6 +460,9 @@ main {
 }
 
 .entry code {
+  /* A command keeps its words whole next to a long result, unless it is wider than the log. */
+  max-width: 70%;
+  overflow-wrap: break-word;
   font-weight: 600;
 }
 
