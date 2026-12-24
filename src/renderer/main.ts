@@ -55,9 +55,11 @@ function showWorld(
   meter.value = world.battery
 }
 
-/** Scripted pilots use no tokens: the counter stays empty for them. */
+/** Scripted pilots use no tokens: the counter shows a dash for them. */
 function showUsage(usage: Usage | undefined): void {
-  byId('tokens').textContent = usage ? formatUsage(usage, header?.model) : ''
+  const { total, detail } = usage ? formatUsage(usage, header?.model) : { total: '–', detail: '' }
+  byId('tokens').textContent = total
+  byId('tokens-detail').textContent = detail
 }
 
 function addEntry(entry: TurnEntry, map: WorldMap): void {
@@ -208,6 +210,7 @@ byId('open-folder').addEventListener('click', () => {
 setUpSettings()
 mission.value = DEFAULT_MISSION
 showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, [])
+showUsage(undefined)
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
 void attempt(refreshFlights)

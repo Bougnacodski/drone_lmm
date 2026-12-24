@@ -24,15 +24,19 @@ export function formatCoverage({ real }: TurnEntry['scores']): string {
 }
 
 /** Tokens since the start of the flight, with the estimated cost when the model has a price. */
-export function formatUsage(usage: Usage, model: string | undefined): string {
+export function formatUsage(
+  usage: Usage,
+  model: string | undefined,
+): { total: string; detail: string } {
   // Each request sends the whole conversation again, so "sent" grows much faster.
   const sent = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
   const count = (tokens: number): string => tokens.toLocaleString('fr-FR')
-  const text =
-    `Jetons : ${count(sent + usage.outputTokens)} ` +
-    `(${count(sent)} envoyés, ${count(usage.outputTokens)} générés)`
+  const total = count(sent + usage.outputTokens)
   const cost = model === undefined ? null : estimateCost(model, usage)
-  return cost === null ? text : `${text}, environ ${cost.toFixed(2).replace('.', ',')} $`
+  return {
+    total: cost === null ? total : `${total} (≈ ${cost.toFixed(2).replace('.', ',')} $)`,
+    detail: `${count(sent)} envoyés, ${count(usage.outputTokens)} générés`,
+  }
 }
 
 export function renderEntry(entry: TurnEntry, onSelect: () => void): HTMLLIElement {

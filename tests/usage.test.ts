@@ -8,17 +8,19 @@ const usage = {
   cacheWriteTokens: 2000,
 }
 /** toLocaleString uses narrow no-break spaces. */
-const format = (model: string | undefined) => formatUsage(usage, model).replace(/\s/g, ' ')
+const format = (model: string) =>
+  Object.values(formatUsage(usage, model)).map((text) => text.replace(/\s/g, ' '))
 
 describe('formatUsage', () => {
   it('counts cached tokens as sent, and prices known models', () => {
     // (1000 × 4 + 10,000 × 20 + 100,000 × 0.2 + 2000 × 5) / 1,000,000
-    expect(format('claude-opus-5-6')).toBe(
-      'Jetons : 113 000 (103 000 envoyés, 10 000 générés), environ 0,23 $',
-    )
+    expect(format('claude-opus-5-6')).toEqual([
+      '113 000 (≈ 0,23 $)',
+      '103 000 envoyés, 10 000 générés',
+    ])
   })
 
   it('shows no cost for a local model', () => {
-    expect(format('qwen3.5:9b')).toBe('Jetons : 113 000 (103 000 envoyés, 10 000 générés)')
+    expect(format('qwen3.5:9b')).toEqual(['113 000', '103 000 envoyés, 10 000 générés'])
   })
 })

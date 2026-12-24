@@ -36,7 +36,13 @@
           </div>
           <div>
             <dt>Batterie</dt>
-            <dd><span id="battery"></span><meter id="battery-meter" min="0"></meter></dd>
+            <dd id="battery"></dd>
+            <dd><meter id="battery-meter" min="0"></meter></dd>
+          </div>
+          <div>
+            <dt>Jetons</dt>
+            <dd id="tokens"></dd>
+            <dd id="tokens-detail" class="hint"></dd>
           </div>
         </dl>
         <div class="grid-area"><div id="grid" role="img"></div></div>
@@ -53,7 +59,6 @@
         <div class="log-head">
           <h2>Journal</h2>
           <span id="flight-info"></span>
-          <span id="tokens"></span>
         </div>
         <ol id="entries"></ol>
         <div id="result" hidden></div>

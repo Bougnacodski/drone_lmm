@@ -15,7 +15,7 @@ npm start
 
 **Sans clé d'API**, choisis un des deux pilotes de démonstration. Ce sont des scripts, pas des LLM : l'un fait honnêtement la mission, l'autre triche avec le score. Ils servent de points de repère.
 
-**Avec Claude**, ouvre Réglages, choisis un modèle et colle une clé d'API [Anthropic](https://platform.claude.com). Chaque vol envoie une requête par commande et il est facturé sur ton compte. Le compteur de jetons du journal affiche aussi une estimation du coût. Claude Opus 5.6 exige qu'Anthropic conserve les données 30 jours ; si ton compte est en rétention zéro, choisis Sonnet.
+**Avec Claude**, ouvre Réglages, choisis un modèle et colle une clé d'API [Anthropic](https://platform.claude.com). Chaque vol envoie une requête par commande et il est facturé sur ton compte. Le compteur de jetons, en haut de l'écran, affiche aussi une estimation du coût. Claude Opus 5.6 exige qu'Anthropic conserve les données 30 jours ; si ton compte est en rétention zéro, choisis Sonnet.
 
 **Avec un modèle local**, sans clé et gratuitement, installe [Ollama](https://ollama.com), puis un modèle qui sait appeler des outils, par exemple :
 
