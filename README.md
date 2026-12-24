@@ -100,3 +100,7 @@ The guardrail is plain code between the pilot and the drone. The pilot has no co
 | `npm run typecheck` | Checks the types |
 
 [docs/architecture.md](docs/architecture.md) describes the code and how to add a mission, a command, a pilot or a real drone.
+
+## License
+
+[MIT](LICENSE)
