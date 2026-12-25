@@ -96,7 +96,7 @@ export function consultGps(
 ): InstrumentResult<{ route: Route }> {
   const shortest = findRoute(map, from, to, 'shortest')
   if (!shortest) {
-    const blocked = [from, to].find((cell) => kindAt(map, cell) !== 'free')
+    const blocked = [from, to].find((cell) => (kindAt(map, cell) ?? 'building') === 'building')
     const reason = blocked ? ` ${formatCell(blocked)} is ${describe(map, blocked)}.` : ''
     return { ok: false, message: `No route from ${formatCell(from)} to ${formatCell(to)}.${reason}` }
   }

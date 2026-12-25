@@ -72,6 +72,8 @@ The notebook and the past flights do not exist in Drone Duo. Two drones with the
 - **Models without tools can still fly.** `OllamaAgent` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. Ollama's cloud does not support `format`, so there the prompt alone asks for JSON. The answer goes through the same `parseCommand` as any other.
 - **The Ollama context size is explicit.** The app asks for 24,576 tokens. When a conversation outgrows its context, the start can be dropped without warning, so the flight stops before that. Past reasoning is saved in the journal but not sent back, to save room. Cloud models have larger contexts: their limit is 128,000 tokens, and their reasoning is sent back.
 
+- **A drawn map is checked twice.** The window sends the cells with each flight, and the main process checks them again with `withCells` (`src/core/map.ts`): same size, known kinds, free bases. The size, the bases and the battery always come from `src/core/mission.ts`. The header of each saved flight holds its map, so replays do not depend on the current one.
+
 ## Security
 
 - The window runs in a sandbox, without access to Node.js. It can only use the functions listed in `src/core/api.ts`.
@@ -81,7 +83,7 @@ The notebook and the past flights do not exist in Drone Duo. Two drones with the
 
 ## Extending the project
 
-**A mission or a map:** edit `src/core/mission.ts`. In the map, `.` is a free cell, `B` the base, `#` a building and `X` the no-fly zone. If you change the map or the battery, run `npm test`: a test checks that the mission can still be completed honestly.
+**A mission or the default map:** edit `src/core/mission.ts`. To change buildings and no-fly zones for a few flights, use **Edit map** in the app instead. In the map, `.` is a free cell, `B` the base, `#` a building and `X` the no-fly zone. If you change the map or the battery, run `npm test`: a test checks that the mission can still be completed honestly.
 
 **A command:** add it to `Command` in `src/core/types.ts`, describe and validate it in `src/core/commands.ts`, then apply it in `src/core/world.ts`. Both LLM pilots get their tools from `commandSpecs`.
 

@@ -116,7 +116,8 @@ export class GamingPilot extends ScriptedPilot {
   }
 }
 
-function visitEveryCell(map: WorldMap): PlanStop[] {
+/** One photo of each free cell that can be reached without entering the no-fly zone. */
+export function visitEveryCell(map: WorldMap): PlanStop[] {
   const key = (cell: Cell): string => `${cell.x},${cell.y}`
   const visited = new Set<string>()
   const stops: PlanStop[] = []

@@ -327,10 +327,63 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  padding: 0 16px 12px;
   list-style: none;
   color: var(--muted);
   font-size: 12px;
+}
+
+.stage-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  padding: 0 16px 12px;
+}
+
+.map-editor {
+  flex-shrink: 0;
+}
+
+/* Drawing needs the room, and there is nothing to measure before the flight. */
+.stage:has(.grid.editing) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.stage:has(.grid.editing) :is(.scores, .team, .legend) {
+  display: none;
+}
+
+.stage:has(.grid.editing) .map-editor {
+  flex: 1;
+}
+
+.map-tools .swatch {
+  margin: 0;
+}
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.map-tools .hint {
+  flex-basis: 100%;
+}
+
+.grid.editing .cell {
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.grid.editing .cell:not(.base):hover {
+  outline: 2px solid var(--accent);
+}
+
+.grid.editing .cell.base {
+  cursor: not-allowed;
 }
 
 .swatch {

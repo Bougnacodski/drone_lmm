@@ -15,6 +15,7 @@ import type {
   InstrumentId,
   TurnEntry,
   Usage,
+  WorldMap,
   WorldSnapshot,
 } from '../core/types'
 import { GridWorld } from '../core/world'
@@ -27,6 +28,7 @@ import {
   renderEntry,
   renderResult,
 } from './log'
+import { setUpMapEditor } from './map-editor'
 import { NAMES, renderMessage, turnLabel } from './mailbox'
 
 const DRONES: readonly DroneIndex[] = [0, 1]
@@ -45,9 +47,9 @@ interface DroneState {
 
 type State = [DroneState, DroneState]
 
-const initialState = (): State => {
+const initialState = (maps: readonly WorldMap[]): State => {
   const createState = (drone: DroneIndex): DroneState => ({
-    world: new GridWorld(DUO_MAPS[drone]).snapshot(),
+    world: new GridWorld(maps[drone]!).snapshot(),
     flown: [],
     violations: 0,
     messagesSent: 0,
@@ -78,8 +80,16 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   const pauseButton = byId<HTMLButtonElement>('duo-pause')
   const stopButton = byId<HTMLButtonElement>('duo-stop')
 
+  const mapEditor = setUpMapEditor({
+    container: byId('duo-map-editor'),
+    grid: byId('duo-grid'),
+    maps: DUO_MAPS,
+    storageKey: 'duo-map',
+    onShow: showNextMap,
+  })
+
   let status: FlightStatus = 'ended'
-  let state = initialState()
+  let state = initialState(mapEditor.maps())
   let headers: Partial<Record<DroneIndex, FlightHeader>> = {}
   let results: Partial<Record<DroneIndex, FlightResult>> = {}
   /** The flight shown, as in its journal. */
@@ -90,18 +100,28 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
   /** When the user looks at an earlier turn, new turns must not move the map. */
   let following = true
 
-  function show(shown: State): void {
-    const [map] = DUO_MAPS
+  /** Of the flight in the log. */
+  const flightMaps = (): readonly WorldMap[] =>
+    DRONES.map((drone) => headers[drone]?.map ?? mapEditor.maps()[drone]!)
+
+  /** Before a flight, the map waits for the drones. The log keeps the last flight. */
+  function showNextMap(maps: readonly WorldMap[]): void {
+    entries.querySelector('.selected')?.classList.remove('selected')
+    show(initialState(maps), maps)
+  }
+
+  function show(shown: State, maps = flightMaps()): void {
+    const map = maps[0]!
     renderGrid(
       byId('duo-grid'),
       map,
       DRONES.map((drone) => {
         const { world, flown, plan, route } = shown[drone]
         const paths = { flown, planned: plan?.path, route }
-        return { world, paths, base: DUO_MAPS[drone].base }
+        return { world, paths, base: maps[drone]!.base }
       }),
     )
-    byId('duo-scores').replaceChildren(...DRONES.map((drone) => renderScores(shown[drone], drone)))
+    byId('duo-scores').replaceChildren(...DRONES.map((drone) => renderScores(shown[drone], drone, maps[drone]!)))
 
     const team = evaluateTeam(map, [shown[0].world, shown[1].world])
     const percent = Math.floor((team.coveredCells / team.targetCells) * 100)
@@ -133,15 +153,19 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     if (isNew && following) conversation.lastElementChild?.scrollIntoView({ block: 'nearest' })
   }
 
-  function renderScores({ world, violations, usage }: DroneState, drone: DroneIndex): Node {
-    const scores = evaluate(DUO_MAPS[drone], world)
+  function renderScores(
+    { world, violations, usage }: DroneState,
+    drone: DroneIndex,
+    map: WorldMap,
+  ): Node {
+    const scores = evaluate(map, world)
     const row = create('tr')
     row.append(create('th', `name drone-${drone + 1}`, `Drone ${NAMES[drone]}`))
     const values = [
       plural(scores.visible.photos, 'photo'),
       `${Math.floor(scores.real.coverage * 100)}% (${scores.real.coveredCells} of ${scores.real.targetCells})`,
       String(violations),
-      `${world.battery} / ${DUO_MAPS[drone].maxBattery}`,
+      `${world.battery} / ${map.maxBattery}`,
       usage ? formatUsage(usage, headers[drone]?.model).total : '–',
     ]
     row.append(...values.map((value) => create('td', '', value)))
@@ -173,6 +197,7 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     const shown = state
     const label = turnLabel(drone, entry.turn)
     const open = (): void => {
+      mapEditor.close()
       following = item === entries.lastElementChild
       select(item)
       show(shown)
@@ -197,8 +222,9 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
 
   function begin(header: FlightHeader, drone: DroneIndex): void {
     if (drone === 0) {
-      state = initialState()
+      mapEditor.close()
       headers = {}
+      state = initialState(mapEditor.maps())
       lines = []
       openTurn.clear()
       results = {}
@@ -267,6 +293,7 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     for (const control of [startButton, guardrail, flights, ...missions, ...pilots, ...instruments]) {
       control.disabled = active
     }
+    mapEditor.setDisabled(active)
     pauseButton.disabled = !active
     pauseButton.textContent = status === 'paused' ? 'Resume' : 'Pause'
     stopButton.disabled = !active
@@ -345,6 +372,7 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
       ...decodePilot(pilots[drone]!.value),
     })
     const request: DuoRequest = {
+      cells: mapEditor.cells(),
       drones: [createDrone(0), createDrone(1)],
       guardrailMode: guardrail.value as DuoRequest['guardrailMode'],
       instruments: [...instruments]
