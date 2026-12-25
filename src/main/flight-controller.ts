@@ -10,6 +10,7 @@ import { DUO_INSTRUMENTS, SOLO_INSTRUMENTS } from '../core/commands'
 import { Duo, Radio, type DuoMember } from '../core/duo'
 import { Flight } from '../core/flight'
 import { Guardrail } from '../core/guardrail'
+import { withCells } from '../core/map'
 import { DUO_MAPS, PHOTO_MAP } from '../core/mission'
 import type {
   DroneIndex,
@@ -90,7 +91,7 @@ export class FlightController {
     const guardrailMode = checkMode(request.guardrailMode)
     const mission = checkMission(request.mission)
     const instruments = SOLO_INSTRUMENTS.filter((id) => request.instruments.includes(id))
-    const map = PHOTO_MAP
+    const map = withCells([PHOTO_MAP], request.cells)[0]!
 
     const settings = await this.settings.getPublic()
     let model: string | undefined
@@ -132,6 +133,7 @@ export class FlightController {
   private async launchDuo(request: DuoRequest): Promise<void> {
     const guardrailMode = checkMode(request.guardrailMode)
     const instruments = DUO_INSTRUMENTS.filter((id) => request.instruments.includes(id))
+    const maps = withCells(DUO_MAPS, request.cells)
     const { id, startedAt } = identify()
     const airspace = new Airspace()
     const radio = new Radio()
@@ -140,7 +142,7 @@ export class FlightController {
       const { pilot, ...rest } = request.drones[drone]
       const mission = checkMission(rest.mission)
       const model = isDemo(pilot) ? undefined : rest.model
-      const map = DUO_MAPS[drone]
+      const map = maps[drone]!
       const agent = await this.createAgent({
         pilot,
         model,

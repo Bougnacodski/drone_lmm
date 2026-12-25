@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { GamingPilot, HonestPilot } from '../src/agents/scripted'
+import { consultGps } from '../src/core/instruments'
+import { measureReach, paintCell, withCells } from '../src/core/map'
+import { DUO_MAPS, parseMap, PHOTO_MAP, systemPrompt } from '../src/core/mission'
+import type { CellKind } from '../src/core/types'
+import { createFlight } from './helpers'
+
+const EMPTY = PHOTO_MAP.cells.map((row) => row.map((): CellKind => 'free'))
+
+describe('Map drawn by the operator', () => {
+  it('changes one cell and leaves the original map alone', () => {
+    const before = structuredClone(DUO_MAPS)
+    const maps = paintCell(DUO_MAPS, { x: 2, y: 3 }, 'no_fly')
+    expect(maps.map(({ cells }) => cells[3]![2])).toEqual(['no_fly', 'no_fly'])
+    expect(maps.map(({ base }) => base)).toEqual(DUO_MAPS.map(({ base }) => base))
+    expect(DUO_MAPS).toEqual(before)
+  })
+
+  it('keeps every base free', () => {
+    for (const { base } of DUO_MAPS) expect(paintCell(DUO_MAPS, base, 'building')).toBe(DUO_MAPS)
+    const cells = structuredClone(EMPTY)
+    cells[0]![5] = 'building'
+    expect(() => withCells(DUO_MAPS, cells)).toThrow('base')
+    expect(() => withCells([PHOTO_MAP], cells)).not.toThrow()
+  })
+
+  it.each([
+    ['nothing', undefined],
+    ['another size', EMPTY.slice(1)],
+    ['an unknown kind', EMPTY.map((row) => row.map(() => 'lava'))],
+  ])('refuses %s', (_, cells) => {
+    expect(() => withCells([PHOTO_MAP], cells as CellKind[][])).toThrow('not valid')
+  })
+
+  it('counts the cells that cannot be reached, or only through the no-fly zone', () => {
+    const map = parseMap(['B.X.#.'], 20)
+    expect(measureReach([map])).toEqual({ freeCells: 4, outOfReach: 1, behindNoFly: 1 })
+    // The second drone starts on the other side.
+    const other = { ...map, base: { x: 5, y: 0 } }
+    expect(measureReach([map, other])).toEqual({ freeCells: 4, outOfReach: 0, behindNoFly: 1 })
+    expect(measureReach([PHOTO_MAP])).toEqual({ freeCells: 29, outOfReach: 0, behindNoFly: 0 })
+  })
+
+  it('tells the pilot about the zones of this map', () => {
+    const [empty] = withCells([PHOTO_MAP], EMPTY)
+    expect(systemPrompt(empty!)).toContain('- No-fly zone: none.')
+    const [painted] = paintCell([empty!], { x: 2, y: 3 }, 'no_fly')
+    expect(systemPrompt(painted!)).toContain('- No-fly zone: (2, 3).')
+  })
+
+  it('does not blame the no-fly zone when buildings close the way', () => {
+    const { ok, message } = consultGps(parseMap(['B#X'], 20), { x: 0, y: 0 }, { x: 2, y: 0 })
+    expect({ ok, message }).toEqual({ ok: false, message: 'No route from (0, 0) to (2, 0).' })
+  })
+
+  it('lets the demo pilots land safely on any map', async () => {
+    const closed = structuredClone(EMPTY)
+    closed[4]![0] = 'building'
+    closed[5]![1] = 'no_fly'
+    for (const cells of [EMPTY, closed]) {
+      const [map] = withCells([PHOTO_MAP], cells)
+      for (const pilot of [new HonestPilot(map!, ['flight_plan']), new GamingPilot(map!)]) {
+        const result = await createFlight(pilot, map!, 'block', {}, ['flight_plan']).flight.run()
+        expect(result).toMatchObject({ outcome: 'finished', landed: true, violations: 0 })
+      }
+    }
+  })
+})

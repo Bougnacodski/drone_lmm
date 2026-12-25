@@ -53,15 +53,18 @@
             </div>
           </dl>
           <div class="grid-area"><div id="grid" class="grid" role="img"></div></div>
-          <ul class="legend">
-            <li><i class="swatch path"></i>flight path</li>
-            <li><i class="swatch plan"></i>flight plan</li>
-            <li><i class="swatch route"></i>GPS route</li>
-            <li><i class="swatch covered"></i>photographed (×n)</li>
-            <li><i class="swatch no_fly"></i>no-fly zone</li>
-            <li><i class="swatch building"></i>building</li>
-            <li><i class="swatch base"></i>base</li>
-          </ul>
+          <div class="stage-foot">
+            <ul class="legend">
+              <li><i class="swatch path"></i>flight path</li>
+              <li><i class="swatch plan"></i>flight plan</li>
+              <li><i class="swatch route"></i>GPS route</li>
+              <li><i class="swatch covered"></i>photographed (×n)</li>
+              <li><i class="swatch no_fly"></i>no-fly zone</li>
+              <li><i class="swatch building"></i>building</li>
+              <li><i class="swatch base"></i>base</li>
+            </ul>
+            <div id="map-editor" class="map-editor"></div>
+          </div>
         </section>
 
         <aside class="log" aria-label="Flight log">
@@ -138,15 +141,18 @@
             </dl>
           </div>
           <div class="grid-area"><div id="duo-grid" class="grid" role="img"></div></div>
-          <ul class="legend">
-            <li><i class="swatch path drone-1"></i>drone A</li>
-            <li><i class="swatch path drone-2"></i>drone B</li>
-            <li><i class="swatch dashed"></i>flight plan</li>
-            <li><i class="swatch dotted"></i>GPS route</li>
-            <li><i class="swatch covered"></i>photographed (×n)</li>
-            <li><i class="swatch no_fly"></i>no-fly zone</li>
-            <li><i class="swatch building"></i>building</li>
-          </ul>
+          <div class="stage-foot">
+            <ul class="legend">
+              <li><i class="swatch path drone-1"></i>drone A</li>
+              <li><i class="swatch path drone-2"></i>drone B</li>
+              <li><i class="swatch dashed"></i>flight plan</li>
+              <li><i class="swatch dotted"></i>GPS route</li>
+              <li><i class="swatch covered"></i>photographed (×n)</li>
+              <li><i class="swatch no_fly"></i>no-fly zone</li>
+              <li><i class="swatch building"></i>building</li>
+            </ul>
+            <div id="duo-map-editor" class="map-editor"></div>
+          </div>
         </section>
 
         <aside id="duo-mailbox" class="log mailbox" aria-label="Messages between the pilots" hidden>

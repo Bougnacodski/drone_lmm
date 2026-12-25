@@ -26,6 +26,7 @@ import {
   renderEntry,
   renderResult,
 } from './log'
+import { setUpMapEditor } from './map-editor'
 import { setUpNotebook } from './notebook'
 import { setUpSettings } from './settings'
 import { setUpTabs } from './tabs'
@@ -42,6 +43,14 @@ const flights = byId<HTMLSelectElement>('flights')
 const startButton = byId<HTMLButtonElement>('start')
 const pauseButton = byId<HTMLButtonElement>('pause')
 const stopButton = byId<HTMLButtonElement>('stop')
+
+const mapEditor = setUpMapEditor({
+  container: byId('map-editor'),
+  grid,
+  maps: [PHOTO_MAP],
+  storageKey: 'map',
+  onShow: showNextMap,
+})
 
 let status: FlightStatus = 'ended'
 let header: FlightHeader | null = null
@@ -70,6 +79,13 @@ function showWorld(
   meter.value = world.battery
 }
 
+/** Before a flight, the map waits for the drone. The log keeps the last flight. */
+function showNextMap([map]: readonly WorldMap[]): void {
+  entries.querySelector('.selected')?.classList.remove('selected')
+  showWorld(map!, new GridWorld(map!).snapshot(), 0, { flown: [] })
+  showUsage(undefined)
+}
+
 /** Scripted pilots use no tokens: the counter shows a dash for them. */
 function showUsage(usage: Usage | undefined): void {
   const { total, detail } = usage ? formatUsage(usage, header?.model) : { total: '–', detail: '' }
@@ -84,6 +100,7 @@ function addEntry(entry: TurnEntry, map: WorldMap): void {
   plan = entry.plan ?? plan
   const paths: Paths = { flown: [...positions], planned: plan?.path, route: entry.route }
   const item = renderEntry(entry, () => {
+    mapEditor.close()
     following = item === entries.lastElementChild
     select(item)
     showWorld(map, entry.world, violationsSoFar, paths)
@@ -105,6 +122,7 @@ function select(item: HTMLLIElement): void {
 function handleEvent(event: FlightEvent): void {
   switch (event.type) {
     case 'header':
+      mapEditor.close()
       header = event
       violations = 0
       positions = [event.world.drone]
@@ -168,6 +186,7 @@ function setStatus(next: FlightStatus): void {
   guardrail.disabled = active
   instruments.forEach((checkbox) => (checkbox.disabled = active))
   flights.disabled = active
+  mapEditor.setDisabled(active)
   pauseButton.disabled = !active
   pauseButton.textContent = status === 'paused' ? 'Resume' : 'Pause'
   stopButton.disabled = !active
@@ -191,6 +210,7 @@ byId('controls').addEventListener('submit', (event) => {
   event.preventDefault()
   if (status !== 'ended') return
   const request: FlightRequest = {
+    cells: mapEditor.cells(),
     mission: mission.value,
     pilot: pilot.value as FlightRequest['pilot'],
     guardrailMode: guardrail.value as FlightRequest['guardrailMode'],
@@ -237,8 +257,7 @@ setUpSettings((settings) => {
 })
 setUpTabs(duo.refreshPilots)
 mission.value = DEFAULT_MISSION
-showWorld(PHOTO_MAP, new GridWorld(PHOTO_MAP).snapshot(), 0, { flown: [] })
-showUsage(undefined)
+showNextMap(mapEditor.maps())
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
 void attempt(error, refreshFlights)

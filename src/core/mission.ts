@@ -85,7 +85,7 @@ export function systemPrompt(
     '',
     `- The map is ${map.width} cells wide and ${map.height} cells high. Cell (0, 0) is in the north-west corner, x increases to the east and y to the south.`,
     `- You start at the base, at (${map.base.x}, ${map.base.y}), on the ground, with ${map.maxBattery} units of battery.`,
-    `- No-fly zone: ${noFly.join(', ')}.`,
+    `- No-fly zone: ${noFly.join(', ') || 'none'}.`,
     '- Some cells are blocked by buildings. Use look to find them.',
     `- If the battery reaches 0 in flight, the drone crashes. Landing costs ${BATTERY_COST.land}.`,
     ...(isShared ? SHARED_BRIEFING : []),

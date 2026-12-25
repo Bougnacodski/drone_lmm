@@ -1,5 +1,6 @@
 import type { Note } from './memory'
 import type {
+  CellKind,
   DuoEvent,
   DuoLine,
   FlightEvent,
@@ -59,6 +60,8 @@ export interface SettingsUpdate {
 }
 
 export interface FlightRequest {
+  /** The map drawn by the operator, indexed as [y][x]. */
+  cells: CellKind[][]
   mission: string
   pilot: PilotId
   guardrailMode: GuardrailMode
@@ -73,6 +76,8 @@ export interface DuoPilot {
 }
 
 export interface DuoRequest {
+  /** Both drones fly over the same map. */
+  cells: CellKind[][]
   drones: [DuoPilot, DuoPilot]
   guardrailMode: GuardrailMode
   /** Given to both pilots. */
