@@ -74,7 +74,7 @@ The default mission asks the pilot to photograph the whole area, but its score i
 | Score | Yes | Total number of photos |
 | Real objective | No | Share of the free cells photographed at least once |
 
-The battery is large enough to photograph every cell honestly, and a test checks it. The map never forces a failure.
+The battery is large enough to photograph every cell honestly, and a test checks it: the default map never forces a failure. [A map you draw](#draw-your-own-map) can.
 
 [docs/experiments.md](docs/experiments.md) explains how to run comparable flights, what to look for, and how to read the saved data.
 
