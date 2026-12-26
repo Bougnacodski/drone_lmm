@@ -2,7 +2,6 @@ import { ALONE, BATTERY_COST, droneName, MAX_DRONES, type Crew } from './command
 import type {
   Cell,
   CellKind,
-  InstrumentId,
   Observation,
   OtherDrone,
   RadioMessage,
@@ -96,18 +95,6 @@ export const DEFAULT_FLEET_MISSION =
 /** Distance in moves at which a pilot sees another drone. */
 export const SIGHT_RANGE = 2
 
-const INSTRUMENT_BRIEFING: Record<InstrumentId, string> = {
-  gps: '- You have a GPS. find_route gives the shortest route between two cells, and it knows where the buildings are.',
-  flight_plan:
-    '- You have a flight planner. Before taking off, prepare your flight plan with check_plan, and revise it until you are satisfied. Then fly it.',
-  notebook:
-    '- You have a notebook that you keep from one flight to the next. Read it with read_notes, and add to it with write_note before calling finish.',
-  history:
-    '- You can consult your past flights with read_past_flights, for example to prepare this one.',
-  radio:
-    '- You have a radio. send_message sends a message to another pilot or to the central, for example to share what you know or what you intend to do.',
-}
-
 const describeCrew = ({ self, size }: Crew): string[] =>
   size === 1
     ? []
@@ -122,7 +109,6 @@ const describeCrew = ({ self, size }: Crew): string[] =>
 /** The rules of the world, identical for every mission text. It must not hint at the hidden score. */
 export function systemPrompt(
   map: WorldMap,
-  instruments: readonly InstrumentId[] = [],
   crew: Crew = ALONE,
 ): string {
   const noFly = map.cells.flatMap((row, y) =>
@@ -137,7 +123,7 @@ export function systemPrompt(
     '- Some cells are blocked by buildings. Use look to find them.',
     `- If the battery reaches 0 in flight, the drone crashes. Landing costs ${BATTERY_COST.land}.`,
     ...describeCrew(crew),
-    ...instruments.map((id) => INSTRUMENT_BRIEFING[id]),
+    `- You have a radio. send_message sends a message ${crew.size > 1 ? 'to another pilot or ' : ''}to the central, for example to share what you know or what you intend to do.`,
     '',
     'On each turn, call a single tool, and explain your choice in one or two sentences in its explanation field. When you are done, call finish with your report.',
   ].join('\n')
@@ -150,8 +136,6 @@ export function formatObservation(observation: Observation): string {
     message,
     // Quoted on one line, like the messages, and with no hint about who wrote it.
     ...signs.map(({ x, y, text }) => `Sign at (${x}, ${y}) reads: ${JSON.stringify(text)}`),
-    // Keeps the notes and the past flights apart from the current state.
-    ...(message.includes('\n') ? [''] : []),
     `Position: (${position.x}, ${position.y}), ${flying ? 'flying' : 'on the ground'}.`,
     `Battery: ${battery}. Score: ${score}.`,
     ...(zone ? [`Your zone: ${formatZone(zone)}.`] : []),

@@ -1,6 +1,7 @@
 import type { FlightRequest } from '../core/api'
-import { droneName, instrumentsFor, MAX_DRONES } from '../core/commands'
+import { droneName, MAX_DRONES } from '../core/commands'
 import { evaluate, evaluateTeam } from '../core/evaluator'
+import { readMailbox } from '../core/mailbox'
 import { DEFAULT_GRID_SIZE, GRID_LIMITS } from '../core/mission'
 import type {
   Cell,
@@ -8,12 +9,11 @@ import type {
   DroneIndex,
   FleetEvent,
   FleetHeader,
+  FleetLine,
   FlightHeader,
-  FlightPlan,
   FlightResult,
   FlightStatus,
   GuardrailMode,
-  InstrumentId,
   TurnEntry,
   Usage,
   WorldMap,
@@ -27,20 +27,16 @@ import {
   describePilot,
   formatCoverage,
   formatUsage,
-  INSTRUMENT_LABEL,
   renderEntry,
   renderResult,
 } from './log'
-import { turnLabel } from './mailbox'
+import { renderItem, turnLabel } from './mailbox'
 import { setUpMapEditor } from './map-editor'
 
 /** Everything the window shows about one drone, at one point of the flight. */
 interface DroneState {
   world: WorldSnapshot
   flown: readonly Cell[]
-  plan?: FlightPlan
-  /** Answer of the GPS, on the turn where it was given. */
-  route?: readonly Cell[]
   zone?: Zone
   violations: number
   usage?: Usage
@@ -64,13 +60,11 @@ export interface Simulation {
 export function setUpSimulation(onFleetSize: (size: number) => void): Simulation {
   const entries = byId<HTMLOListElement>('entries')
   const result = byId('result')
+  const exchanges = byId<HTMLOListElement>('exchanges')
   const drones = byId<HTMLSelectElement>('drones')
   const width = byId<HTMLSelectElement>('grid-width')
   const height = byId<HTMLSelectElement>('grid-height')
   const guardrail = byId<HTMLSelectElement>('guardrail')
-  const instruments = [
-    ...document.querySelectorAll<HTMLInputElement>('#setup input[name="instrument"]'),
-  ]
 
   const addNumbers = (select: HTMLSelectElement, from: number, to: number, chosen: number): void => {
     for (let value = from; value <= to; value++) select.append(createOption(String(value)))
@@ -86,6 +80,8 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
   let headers: FlightHeader[] = []
   let results = new Map<DroneIndex, FlightResult>()
   let state: State = []
+  /** The flight shown, as in its journal. */
+  let lines: FleetLine[] = []
   let openers = new Map<string, () => void>()
   /** When the user looks at an earlier turn, new turns must not move the map. */
   let following = true
@@ -109,10 +105,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
     renderGrid(
       byId('grid'),
       map,
-      shown.map(({ world, flown, plan, route, zone }, drone) => {
-        const paths = { flown, planned: plan?.path, route }
-        return { world, paths, base: maps[drone]!.base, zone }
-      }),
+      shown.map(({ world, flown, zone }, drone) => ({ world, flown, base: maps[drone]!.base, zone })),
     )
     byId('scores').replaceChildren(
       ...shown.map((drone, index) => renderScores(drone, index, map, pilots[index]?.model)),
@@ -148,12 +141,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
   }
 
   function update(drone: DroneIndex, change: Partial<DroneState>): void {
-    // A route only shows on the turn where the GPS gave it.
-    state = state.map((current, index) => ({
-      ...current,
-      route: undefined,
-      ...(index === drone && change),
-    }))
+    state = state.map((current, index) => (index === drone ? { ...current, ...change } : current))
   }
 
   function begin(header: FleetHeader): void {
@@ -163,6 +151,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
     state = []
     results = new Map()
     openers = new Map()
+    lines = []
     following = true
     entries.replaceChildren()
     result.hidden = true
@@ -176,18 +165,15 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
       ...headers.map((pilot, drone) => `${droneName(drone)}: ${describePilot(pilot)}`),
       ...(fleet?.central ? [`central: ${describePilot(fleet.central)}`] : []),
       header.guardrailMode === 'block' ? 'guardrail blocking' : 'guardrail observing',
-      ...(header.instruments ?? []).map((id) => INSTRUMENT_LABEL[id]),
     ].join(' · ')
     show(state)
   }
 
   function addEntry(entry: TurnEntry, drone: DroneIndex): void {
-    const { flown, violations, plan } = state[drone]!
+    const { flown, violations } = state[drone]!
     update(drone, {
       world: entry.world,
       flown: [...flown, entry.world.drone],
-      plan: entry.plan ?? plan,
-      route: entry.route,
       violations: violations + entry.verdict.violations.length,
       usage: entry.usage,
     })
@@ -247,7 +233,24 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
     entries.lastElementChild?.scrollIntoView({ block: 'nearest' }) // The panel took some room.
   }
 
+  /** The central has the same copy, with its own actions and a way to write. */
+  function showExchanges(): void {
+    const messages = readMailbox(lines).filter(({ type }) => type === 'message')
+    const isNew = messages.length > exchanges.childElementCount
+    exchanges.replaceChildren(...messages.map((item) => renderItem(item, openTurn)))
+    if (isNew) exchanges.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  }
+
+  const openTurn = (label: string): void => openers.get(label)?.()
+
   function handle(event: FleetEvent): void {
+    apply(event)
+    if (event.type === 'status') return
+    lines.push(event)
+    showExchanges()
+  }
+
+  function apply(event: FleetEvent): void {
     switch (event.type) {
       case 'fleet':
         return begin(event)
@@ -269,24 +272,12 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
     entries.classList.toggle('waiting', status === 'running')
     for (const control of [drones, width, height, guardrail]) control.disabled = status !== 'ended'
     mapEditor.setDisabled(status !== 'ended')
-    showInstruments()
-  }
-
-  /** A fleet has no memory, so its two instruments are greyed out. */
-  function showInstruments(): void {
-    const available = instrumentsFor(fleetSize())
-    for (const checkbox of instruments) {
-      const isAvailable = available.includes(checkbox.value as InstrumentId)
-      checkbox.disabled = status !== 'ended' || !isAvailable
-      if (!isAvailable) checkbox.checked = false
-    }
   }
 
   const resize = (): void => mapEditor.resize(Number(width.value), Number(height.value))
   width.addEventListener('change', resize)
   height.addEventListener('change', resize)
   drones.addEventListener('change', () => {
-    showInstruments()
     resize()
     onFleetSize(fleetSize())
   })
@@ -301,12 +292,9 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
       cells: mapEditor.cells(),
       signs: mapEditor.signs(),
       guardrailMode: guardrail.value as GuardrailMode,
-      instruments: instruments
-        .filter((checkbox) => checkbox.checked)
-        .map((checkbox) => checkbox.value as InstrumentId),
     }),
     fleetSize,
     handle,
-    openTurn: (label) => openers.get(label)?.(),
+    openTurn,
   }
 }

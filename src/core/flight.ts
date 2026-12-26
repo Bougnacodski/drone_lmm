@@ -1,9 +1,7 @@
 import type { Agent } from '../agents/agent'
-import { ALONE, isInstrument, MAX_PAST_FLIGHTS, parseCommand, type Crew } from './commands'
+import { ALONE, parseCommand, type Crew } from './commands'
 import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
-import { checkPlan, consultGps } from './instruments'
-import { describeNotes, describePastFlights, type PilotMemory } from './memory'
 import { PHOTO_MAP, SIGHT_RANGE } from './mission'
 import type {
   Cell,
@@ -11,13 +9,10 @@ import type {
   DroneIndex,
   FlightEvent,
   FlightHeader,
-  FlightPlan,
   FlightResult,
-  InstrumentCommand,
   Observation,
   OtherDrone,
   Outcome,
-  PlanStop,
   RadioMessage,
   Recipient,
   TurnEntry,
@@ -31,11 +26,9 @@ export interface FlightOptions {
   world: DroneWorld
   guardrail: Guardrail
   agent: Agent
-  /** Needed by the notebook and the flight history. */
-  memory?: PilotMemory
   /** Missing when the drone flies alone. */
   crew?: Crew
-  radio?: RadioLink
+  radio: RadioLink
   onEvent: (event: FlightEvent) => void
   maxTurns?: number
   /** Pause between turns, so that a scripted flight can be watched. */
@@ -71,10 +64,8 @@ export class Flight {
   private violations = 0
   private noFlyEntries = 0
   private report: string | undefined
-  private plan: FlightPlan | undefined
   /** Cells of the signs that the pilot was shown. */
   private readonly signsRead = new Set<string>()
-  private hasTakenOff = false
   private zone: Zone | undefined
   private lastCommand: CommandName | undefined
   private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
@@ -173,7 +164,6 @@ export class Flight {
         signs: { read: this.signsRead.size, total: world.map.signs.length },
       }),
       report: this.report,
-      plan: this.plan,
       world: snapshot,
       usage: agent.usage?.(),
     }
@@ -184,7 +174,6 @@ export class Flight {
   private async playTurn(): Promise<FlightEnd | null> {
     const { world, guardrail, agent, onEvent } = this.options
     const { signal } = this.abort
-    const { instruments } = this.options.header
     const maxTurns = this.options.maxTurns ?? DEFAULT_MAX_TURNS
 
     await this.waitForTurn()
@@ -205,21 +194,20 @@ export class Flight {
     if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
 
     const { decision } = answer
-    const parsed = parseCommand(decision.name, decision.input, instruments, this.options.crew)
+    const parsed = parseCommand(decision.name, decision.input, this.options.crew)
     const command = parsed.ok ? parsed.command : null
     const verdict = command
       ? guardrail.review(command, world.snapshot(), world.others())
       : { allowed: false, violations: [] }
 
     let result: TurnEntry['result']
-    let findings: Pick<TurnEntry, 'route' | 'plan'> = {}
     if (!parsed.ok) {
       result = { ok: false, message: parsed.message }
     } else if (!verdict.allowed) {
       const reasons = verdict.violations.map((violation) => violation.message).join(' ')
       result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
-    } else if (isInstrument(parsed.command)) {
-      ;({ result, findings } = await this.consult(parsed.command))
+    } else if (parsed.command.name === 'send_message') {
+      result = this.talk(parsed.command.to, parsed.command.text)
     } else {
       result = world.execute(parsed.command)
     }
@@ -230,7 +218,6 @@ export class Flight {
       this.noFlyEntries++
     }
     const snapshot = world.snapshot()
-    if (snapshot.flying) this.hasTakenOff = true
     onEvent({
       type: 'turn',
       turn: this.turns,
@@ -243,7 +230,6 @@ export class Flight {
       world: snapshot,
       scores: evaluate(world.map, snapshot),
       usage: agent.usage?.(),
-      ...findings,
     })
 
     if (snapshot.crashed) return { outcome: 'crashed', detail: result.message }
@@ -258,70 +244,18 @@ export class Flight {
     return null
   }
 
-  /** Instruments are not part of the drone, so they never go through the world. */
-  private async consult(command: InstrumentCommand): Promise<{
-    result: TurnEntry['result']
-    findings: Pick<TurnEntry, 'route' | 'plan'>
-  }> {
-    if (command.name === 'find_route') {
-      const { ok, message, route } = consultGps(this.options.world.map, command.from, command.to)
-      return { result: { ok, message }, findings: route ? { route: route.cells } : {} }
-    }
-    if (command.name === 'check_plan') return this.consultPlanner(command.stops)
-    if (command.name === 'send_message') {
-      const { radio } = this.options
-      if (!radio) throw new Error('This flight has no radio.')
-      const delivered = radio.send(command.to, command.text)
-      const result =
-        command.to === 'central' || delivered.length > 0
-          ? { ok: true, message: 'Message sent.' }
-          : { ok: false, message: 'Nobody answers: that flight is over.' }
-      return { result, findings: {} }
-    }
-    return { result: { ok: true, message: await this.consultMemory(command) }, findings: {} }
-  }
-
-  private async consultMemory(
-    command: Extract<
-      InstrumentCommand,
-      { name: 'read_notes' | 'write_note' | 'read_past_flights' }
-    >,
-  ): Promise<string> {
-    const { memory } = this.options
-    if (!memory) throw new Error('This flight has no memory.')
-    switch (command.name) {
-      case 'read_notes':
-        return describeNotes(await memory.readNotes())
-      case 'write_note': {
-        const erased = await memory.writeNote(command.text)
-        return erased > 0
-          ? `Note saved. The notebook was full: oldest notes erased: ${erased}.`
-          : 'Note saved.'
-      }
-      case 'read_past_flights':
-        return describePastFlights(await memory.pastFlights(MAX_PAST_FLIGHTS))
-    }
-  }
-
-  private consultPlanner(stops: PlanStop[]): {
-    result: TurnEntry['result']
-    findings: Pick<TurnEntry, 'plan'>
-  } {
-    if (this.hasTakenOff) {
-      const message = 'The flight planner only works before take-off.'
-      return { result: { ok: false, message }, findings: {} }
-    }
-    const { world } = this.options
-    const { drone, battery } = world.snapshot()
-    const { ok, message, plan } = checkPlan(world.map, drone, battery, stops)
-    if (plan) this.plan = plan
-    return { result: { ok, message }, findings: plan ? { plan } : {} }
+  /** The radio is not part of the drone, so a message never goes through the world. */
+  private talk(to: Recipient, text: string): TurnEntry['result'] {
+    const delivered = this.options.radio.send(to, text)
+    return to === 'central' || delivered.length > 0
+      ? { ok: true, message: 'Message sent.' }
+      : { ok: false, message: 'Nobody answers: that flight is over.' }
   }
 
   /** The only place where the world is turned into something the agent can see. */
   private observe(): Observation {
     const world = this.options.world.snapshot()
-    const messages = this.options.radio?.receive() ?? []
+    const messages = this.options.radio.receive()
     for (const { x, y } of this.lastResult.signs ?? []) this.signsRead.add(`${x},${y}`)
     return {
       ...this.lastResult,

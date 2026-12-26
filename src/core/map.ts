@@ -1,5 +1,5 @@
 import { MAX_SIGN_LENGTH } from './commands'
-import { findRoute } from './instruments'
+import { findRoute } from './route'
 import type { Cell, CellKind, Sign, WorldMap } from './types'
 import { isSameCell, kindAt } from './world'
 
@@ -59,7 +59,7 @@ export function withSigns(maps: readonly WorldMap[], signs: readonly Sign[]): Wo
       taken.add(`${x},${y}`)
       return { x, y, text }
     })
-    // Always in the same order, so that the same signs make the same map for the past flights.
+    // Always in the same order, so that the same signs make the same map.
     checked.sort((a, b) => a.y - b.y || a.x - b.x)
     return checked.length > 0 ? { ...map, signs: checked } : map
   })

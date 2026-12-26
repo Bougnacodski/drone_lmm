@@ -2,7 +2,7 @@ import type { FleetEvent, FlightStatus } from '../core/types'
 import { setUpCentral } from './central'
 import { attempt, byId, createOption, formatDateTime } from './dom'
 import { PILOT_LABEL } from './log'
-import { setUpNotebook } from './notebook'
+import { setUpPilots } from './pilots'
 import { setUpSettings } from './settings'
 import { setUpSimulation } from './simulation'
 import { setUpTabs } from './tabs'
@@ -15,13 +15,18 @@ const stopButton = byId<HTMLButtonElement>('stop')
 
 let status: FlightStatus = 'ended'
 
-const central = setUpCentral((label) => {
+const pilots = setUpPilots(() => central.showPilots())
+const central = setUpCentral(pilots, (label) => {
   showView('simulation-view')
   simulation.openTurn(label)
 })
-const simulation = setUpSimulation(central.setFleetSize)
-const showView = setUpTabs((view) => {
-  if (view === 'central-view' && status === 'ended') void attempt(error, central.refresh)
+const simulation = setUpSimulation((size) => {
+  pilots.setFleetSize(size)
+  central.setFleetSize(size)
+})
+const showView = setUpTabs(() => {
+  // Both tabs show what the servers offer.
+  if (status === 'ended') void attempt(error, central.refresh)
 })
 
 function handleEvent(event: FleetEvent): void {
@@ -81,8 +86,10 @@ byId('open-folder').addEventListener('click', () => {
   void attempt(error, () => window.drone.openFlightsFolder())
 })
 
-setUpNotebook()
 setUpSettings(() => void attempt(error, central.refresh))
+pilots.offer([], null)
+pilots.setFleetSize(1)
+central.showPilots()
 setStatus('ended')
 window.drone.onFlightEvent(handleEvent)
 void attempt(error, refreshFlights)

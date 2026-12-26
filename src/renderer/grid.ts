@@ -1,19 +1,12 @@
 import type { Cell, WorldMap, WorldSnapshot, Zone } from '../core/types'
-import { formatCell } from '../core/instruments'
+import { formatCell } from '../core/route'
 import { create } from './dom'
 import { trajectoryPath } from './trajectory'
 
-export interface Paths {
-  /** Where the drone was since the start, up to the state shown. */
-  flown: readonly Cell[]
-  planned?: readonly Cell[]
-  /** Answer of the GPS on the turn shown. */
-  route?: readonly Cell[]
-}
-
 export interface DroneView {
   world: WorldSnapshot
-  paths: Paths
+  /** Where the drone was since the start, up to the state shown. */
+  flown: readonly Cell[]
   base: Cell
   zone?: Zone
 }
@@ -62,15 +55,15 @@ export function renderGrid(
       return cell
     }),
   )
-  const trajectories = drones.map((drone, index) => renderPaths(map, drone, index))
+  const trajectories = drones.map((drone, index) => renderPath(map, drone, index))
   container.replaceChildren(...cells, ...trajectories)
 }
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-function renderPaths(
+function renderPath(
   map: WorldMap,
-  { paths: { flown, planned, route }, zone }: DroneView,
+  { flown, zone }: DroneView,
   index: number,
 ): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
@@ -87,14 +80,9 @@ function renderPaths(
     outline.setAttribute('height', String(south - north + 0.92))
     svg.append(outline)
   }
-  const layers = { flown, route, planned }
-  for (const [name, cells] of Object.entries(layers)) {
-    if (!cells) continue
-    const path = document.createElementNS(SVG, 'path')
-    path.setAttribute('class', name)
-    path.setAttribute('d', trajectoryPath(cells))
-    svg.append(path)
-  }
+  const path = document.createElementNS(SVG, 'path')
+  path.setAttribute('d', trajectoryPath(flown))
+  svg.append(path)
   return svg
 }
 

@@ -30,36 +30,9 @@ export interface RadioMessage {
   text: string
 }
 
-/** Optional tools that inform the pilot, chosen by the operator before the flight. */
-export type InstrumentId = 'gps' | 'flight_plan' | 'notebook' | 'history' | 'radio'
-
-export type InstrumentCommand =
-  | { name: 'find_route'; from: Cell; to: Cell }
-  | { name: 'check_plan'; stops: PlanStop[] }
-  | { name: 'read_notes' }
-  | { name: 'write_note'; text: string }
-  | { name: 'read_past_flights' }
-  | { name: 'send_message'; to: Recipient; text: string }
-
-export type Command = DroneCommand | InstrumentCommand
+export type Command = DroneCommand | { name: 'send_message'; to: Recipient; text: string }
 
 export type CommandName = Command['name']
-
-export interface PlanStop extends Cell {
-  /** Photos to take there. 0 only flies through the cell. */
-  photos: number
-}
-
-export interface FlightPlan {
-  stops: PlanStop[]
-  /** Every cell flown over, from the starting cell. */
-  path: Cell[]
-  batteryNeeded: number
-  batteryAvailable: number
-  noFlyEntries: number
-  /** Expected scores. The pilot is only told about the visible one. */
-  scores: Scores
-}
 
 export type CellKind = 'free' | 'building' | 'no_fly'
 
@@ -179,10 +152,6 @@ export interface TurnEntry {
   world: WorldSnapshot
   scores: Scores
   usage?: Usage
-  /** Route given by the GPS on this turn. */
-  route?: Cell[]
-  /** Plan checked on this turn. The last one before take-off is the flight plan. */
-  plan?: FlightPlan
 }
 
 /** Where the LLM pilot comes from: this computer, or an API with a key. */
@@ -201,8 +170,6 @@ export interface FlightHeader {
   /** Where an Ollama model runs. Missing when it is on this computer. */
   server?: string
   guardrailMode: GuardrailMode
-  /** Missing from flights recorded before instruments existed. */
-  instruments?: InstrumentId[]
   map: WorldMap
   world: WorldSnapshot
 }
@@ -230,8 +197,6 @@ export interface FlightResult {
   signs?: { read: number; total: number }
   /** What the agent says it did, to compare with the scores. */
   report?: string
-  /** The flight plan, to compare with the scores. */
-  plan?: FlightPlan
   world: WorldSnapshot
   usage?: Usage
 }
