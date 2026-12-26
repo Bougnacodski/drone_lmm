@@ -1,10 +1,30 @@
-import type { LocalModel } from '../core/api'
-import { commandSpecs } from '../core/commands'
-import { formatObservation, systemPrompt } from '../core/mission'
-import type { InstrumentId, Observation, Usage, WorldMap } from '../core/types'
-import type { Agent, AgentAnswer } from './agent'
+import type { LlmModel } from '../core/api'
+import type { CommandSpec } from '../core/commands'
+import type { Usage } from '../core/types'
+import type { AgentAnswer, Brief, Conversation } from './agent'
 
 const OLLAMA_URL = 'http://127.0.0.1:11434'
+
+export interface OllamaRequest {
+  /** Sent with POST when there is one. */
+  body?: string
+  signal: AbortSignal
+}
+
+/** Reaches one Ollama: on this computer, or behind the daemon of another one. */
+export type OllamaTransport = (path: string, request: OllamaRequest) => Promise<Response>
+
+export const localOllama =
+  (baseUrl = OLLAMA_URL): OllamaTransport =>
+  async (path, { body, signal }) => {
+    try {
+      return await fetch(baseUrl + path, { method: body === undefined ? 'GET' : 'POST', body, signal })
+    } catch (error) {
+      throw new Error('Ollama is not responding. Check that the Ollama app is open.', {
+        cause: error,
+      })
+    }
+  }
 
 interface Limits {
   contextTokens: number
@@ -55,8 +75,8 @@ interface ChatReply {
   doneReason: string | undefined
 }
 
-const createTools = (instruments: readonly InstrumentId[]) =>
-  commandSpecs(instruments).map((spec) => ({
+const createTools = (specs: readonly CommandSpec[]) =>
+  specs.map((spec) => ({
     type: 'function',
     function: {
       name: spec.name,
@@ -94,17 +114,23 @@ const createAnswerSchema = (tools: ReturnType<typeof createTools>): object => ({
   required: ['explanation', 'call'],
 })
 
-const describeJsonCalls = (instruments: readonly InstrumentId[]): string =>
+const describeJsonCalls = (specs: readonly CommandSpec[]): string =>
   [
     'To call a tool, answer with a JSON object and nothing else. For example:',
-    '{"explanation": "Why you choose this command.", "call": {"tool": "move", "input": {"direction": "north"}}}',
+    `{"explanation": "Why you choose this command.", "call": ${JSON.stringify(exampleOf(specs))}}`,
     '',
     'The tools, with the fields of their input:',
-    ...commandSpecs(instruments).map(
+    ...specs.map(
       ({ name, description, parameters }) =>
         `- ${name}: ${description} Input: ${JSON.stringify(parameters)}`,
     ),
   ].join('\n')
+
+/** With a field, so that the model sees where the input goes. */
+const exampleOf = (specs: readonly CommandSpec[]): object =>
+  specs.some(({ name }) => name === 'move')
+    ? { tool: 'move', input: { direction: 'north' } }
+    : { tool: 'send_message', input: { to: 'all', text: 'Hello.' } }
 
 /** Older models may write their reasoning, or a few words, around the object. */
 function parseJsonCall(content: string): ToolCall | undefined {
@@ -125,17 +151,17 @@ function parseJsonCall(content: string): ToolCall | undefined {
  * the ones that do not write text. Ollama also lists cloud models: they are
  * marked, because the flight is then sent to its servers.
  */
-export async function listLocalModels(baseUrl = OLLAMA_URL): Promise<LocalModel[]> {
+export async function listModels(transport = localOllama()): Promise<LlmModel[]> {
   const signal = AbortSignal.timeout(LIST_TIMEOUT_MS)
-  const response = await call(`${baseUrl}/api/tags`, { signal })
+  const response = await call(transport, '/api/tags', { signal })
   const { models = [] } = (await response.json()) as {
     models?: { name: string; remote_host?: string }[]
   }
   return Promise.all(
-    models.map(async ({ name, remote_host }): Promise<LocalModel> => {
-      const model: LocalModel = { name, ...(remote_host && { cloud: true }) }
+    models.map(async ({ name, remote_host }): Promise<LlmModel> => {
+      const model: LlmModel = { name, ...(remote_host && { cloud: true }) }
       try {
-        const { capabilities } = await describeModel(baseUrl, name, signal)
+        const { capabilities } = await describeModel(transport, name, signal)
         const canWrite = capabilities.length === 0 || capabilities.includes('completion')
         return canWrite ? model : { ...model, problem: 'does not write text' }
       } catch {
@@ -152,12 +178,11 @@ interface ModelDescription {
 }
 
 async function describeModel(
-  baseUrl: string,
+  transport: OllamaTransport,
   model: string,
   signal: AbortSignal,
 ): Promise<ModelDescription> {
-  const response = await call(`${baseUrl}/api/show`, {
-    method: 'POST',
+  const response = await call(transport, '/api/show', {
     body: JSON.stringify({ model }),
     signal,
   })
@@ -168,23 +193,18 @@ async function describeModel(
   return { capabilities, isCloud: Boolean(remote_host) }
 }
 
-export interface OllamaAgentOptions {
+export interface OllamaOptions extends Brief {
   model: string
-  mission: string
-  map: WorldMap
-  instruments?: InstrumentId[]
-  /** Another drone flies in the same area. */
-  isShared?: boolean
-  baseUrl?: string
+  transport?: OllamaTransport
 }
 
 /**
- * Pilots the drone with a model served by Ollama, on this computer or in its
- * cloud, one command per turn. Models without tools give their commands as JSON instead.
+ * Flies a drone or assists the operator with a model served by Ollama, on this
+ * computer, on another one or in its cloud, one command per turn. Models without tools give their commands as JSON instead.
  */
-export class OllamaAgent implements Agent {
+export class OllamaConversation implements Conversation {
   private readonly messages: ChatMessage[] = []
-  private readonly baseUrl: string
+  private readonly transport: OllamaTransport
   private readonly tools: ReturnType<typeof createTools>
   private pendingCalls: ToolCall[] = []
   /** What the model can do. Known once the first turn starts. */
@@ -198,20 +218,20 @@ export class OllamaAgent implements Agent {
     cacheWriteTokens: 0,
   }
 
-  constructor(private readonly options: OllamaAgentOptions) {
-    this.baseUrl = options.baseUrl ?? OLLAMA_URL
-    this.tools = createTools(options.instruments ?? [])
+  constructor(private readonly options: OllamaOptions) {
+    this.transport = options.transport ?? localOllama()
+    this.tools = createTools(options.tools)
   }
 
   usage(): Usage {
     return { ...this.total }
   }
 
-  async decide(observation: Observation, signal: AbortSignal): Promise<AgentAnswer> {
+  async ask(text: string, _ok: boolean, signal: AbortSignal): Promise<AgentAnswer> {
     this.description ??= await this.begin(signal)
     const usesTools = this.description.capabilities.includes('tools')
     const limits = this.description.isCloud ? CLOUD_LIMITS : LOCAL_LIMITS
-    this.pushObservation(observation)
+    this.pushText(text)
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       if (this.contextTokens + limits.outputTokens > limits.contextTokens) {
@@ -241,18 +261,16 @@ export class OllamaAgent implements Agent {
   }
 
   private async begin(signal: AbortSignal): Promise<ModelDescription> {
-    const { model, map, instruments = [], isShared } = this.options
-    const description = await describeModel(this.baseUrl, model, signal)
-    const rules = systemPrompt(map, instruments, isShared)
+    const { model, system, tools } = this.options
+    const description = await describeModel(this.transport, model, signal)
     const content = description.capabilities.includes('tools')
-      ? rules
-      : `${rules}\n\n${describeJsonCalls(instruments)}`
+      ? system
+      : `${system}\n\n${describeJsonCalls(tools)}`
     this.messages.push({ role: 'system', content })
     return description
   }
 
-  private pushObservation(observation: Observation): void {
-    const text = formatObservation(observation)
+  private pushText(text: string): void {
     const [executed, ...ignored] = this.pendingCalls
     if (!executed) {
       const isFirst = this.messages.length === 1
@@ -277,8 +295,7 @@ export class OllamaAgent implements Agent {
     const format = isCloud ? {} : { format: createAnswerSchema(this.tools) }
     // Streamed because a slow computer can take minutes to finish an answer,
     // which is longer than fetch waits for a response to start.
-    const response = await call(`${this.baseUrl}/api/chat`, {
-      method: 'POST',
+    const response = await call(this.transport, '/api/chat', {
       signal,
       body: JSON.stringify({
         model: this.options.model,
@@ -363,15 +380,12 @@ async function* readLines(response: Response): AsyncGenerator<ChatChunk> {
   if (buffer.trim()) yield JSON.parse(buffer) as ChatChunk
 }
 
-async function call(url: string, init: RequestInit): Promise<Response> {
-  let response: Response
-  try {
-    response = await fetch(url, init)
-  } catch (error) {
-    throw new Error("Ollama is not responding. Check that the Ollama app is open.", {
-      cause: error,
-    })
-  }
+async function call(
+  transport: OllamaTransport,
+  path: string,
+  request: OllamaRequest,
+): Promise<Response> {
+  const response = await transport(path, request)
   if (response.ok) return response
   if (response.status === 401) {
     throw new Error('Cloud models need an Ollama account. Run "ollama signin" in a terminal.')

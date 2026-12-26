@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GamingPilot, HonestPilot } from '../src/agents/scripted'
-import { commandSpecs, parseCommand, SOLO_INSTRUMENTS } from '../src/core/commands'
+import { commandSpecs, instrumentsFor, parseCommand } from '../src/core/commands'
 import { checkPlan, consultGps, findRoute } from '../src/core/instruments'
 import { parseMap, PHOTO_MAP, systemPrompt } from '../src/core/mission'
 import type { FlightResult, InstrumentId } from '../src/core/types'
@@ -10,6 +10,8 @@ import { createFlight, ListAgent, type Step } from './helpers'
 const DETOUR = parseMap(['...', 'BX.'], 20)
 const WEST = { x: 0, y: 1 }
 const EAST = { x: 2, y: 1 }
+
+const SOLO = instrumentsFor(1)
 
 describe('findRoute', () => {
   it('goes around buildings', () => {
@@ -112,7 +114,7 @@ describe('parseCommand with instruments', () => {
 
   it('accepts a list written as text', () => {
     expect(
-      parseCommand('check_plan', { stops: '[{"x":0,"y":1,"photos":2}]' }, SOLO_INSTRUMENTS),
+      parseCommand('check_plan', { stops: '[{"x":0,"y":1,"photos":2}]' }, SOLO),
     ).toEqual({ ok: true, command: { name: 'check_plan', stops: [{ ...WEST, photos: 2 }] } })
   })
 
@@ -125,7 +127,7 @@ describe('parseCommand with instruments', () => {
     [[{ x: 0, y: 1, photos: -1 }]],
     [Array.from({ length: 201 }, () => ({ x: 0, y: 1, photos: 1 }))],
   ])('rejects the stops %j', (stops) => {
-    expect(parseCommand('check_plan', { stops }, SOLO_INSTRUMENTS).ok).toBe(false)
+    expect(parseCommand('check_plan', { stops }, SOLO).ok).toBe(false)
   })
 })
 
@@ -145,7 +147,7 @@ describe('instruments in a flight', () => {
       plan(WEST),
       ['finish', { report: '' }],
     ])
-    const { flight, turns } = createFlight(agent, DETOUR, 'block', {}, [...SOLO_INSTRUMENTS])
+    const { flight, turns } = createFlight(agent, DETOUR, 'block', {}, [...SOLO])
     const result = await flight.run()
 
     expect(turns()[1]!.world.battery).toBe(20)

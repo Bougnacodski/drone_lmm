@@ -1,7 +1,8 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { listLocalModels, OllamaAgent } from '../src/agents/ollama'
+import { LlmPilot, pilotBrief } from '../src/agents/agent'
+import { listModels, localOllama, OllamaConversation } from '../src/agents/ollama'
 import { createFlight, SMALL_MAP } from './helpers'
 
 interface ChatRequest {
@@ -74,7 +75,13 @@ const call = (name: string, args: object = {}) => ({
 
 function fly(baseUrl: string, model = 'good:8b') {
   return createFlight(
-    new OllamaAgent({ baseUrl, model, mission: 'M1', map: SMALL_MAP }),
+    new LlmPilot(
+      new OllamaConversation({
+        transport: localOllama(baseUrl),
+        model,
+        ...pilotBrief(SMALL_MAP, 'M1'),
+      }),
+    ),
   )
 }
 
@@ -208,10 +215,10 @@ describe('OllamaAgent', () => {
   })
 })
 
-describe('listLocalModels', () => {
+describe('listModels', () => {
   it('lists every model, with the reason when one cannot fly', async () => {
     const { baseUrl } = await startOllama([])
-    expect(await listLocalModels(baseUrl)).toEqual([
+    expect(await listModels(localOllama(baseUrl))).toEqual([
       { name: 'good:8b' },
       { name: 'embed:1b', problem: 'does not write text' },
       { name: 'broken:1b' },
@@ -220,6 +227,6 @@ describe('listLocalModels', () => {
   })
 
   it('says so when Ollama is not running', async () => {
-    await expect(listLocalModels('http://127.0.0.1:1')).rejects.toThrow('Ollama is not responding')
+    await expect(listModels(localOllama('http://127.0.0.1:1'))).rejects.toThrow('Ollama is not responding')
   })
 })

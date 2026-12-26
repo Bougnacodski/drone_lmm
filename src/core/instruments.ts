@@ -34,12 +34,12 @@ export function findRoute(
   from: Cell,
   to: Cell,
   policy: RoutePolicy,
-  avoid?: Cell,
+  avoid: readonly Cell[] = [],
 ): Route | null {
   const key = (cell: Cell): number => cell.y * map.width + cell.x
   const isOpen = (cell: Cell): boolean => {
     const kind = kindAt(map, cell)
-    return kind !== undefined && kind !== 'building' && !(avoid && isSameCell(cell, avoid))
+    return kind !== undefined && kind !== 'building' && !avoid.some((other) => isSameCell(cell, other))
   }
   if (!isOpen(from) || !isOpen(to)) return null
 

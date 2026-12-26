@@ -64,11 +64,16 @@ describe('past flights', () => {
 
 describe('Journal.findPast', () => {
   it('keeps complete flights of the same model on the same map, most recent first', async () => {
-    const journal = new Journal(folder)
+    const journal = new Journal(folder, join(folder, 'duo'))
     const lines = await fly('observe', [['finish', { report: '' }]])
     const save = (id: string, header: Partial<FlightHeader> = {}, count = lines.length): void =>
       lines.slice(0, count).forEach((line) =>
-        journal.append(id, line.type === 'header' ? { ...line, id, startedAt: id, ...header } : line),
+        journal.append(
+          id,
+          line.type === 'header'
+            ? { ...line, id, startedAt: id, ...header, drone: 0 }
+            : { ...line, drone: 0 },
+        ),
       )
     save('1')
     save('2')

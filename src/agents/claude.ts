@@ -1,15 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { commandSpecs } from '../core/commands'
-import { formatObservation, systemPrompt } from '../core/mission'
-import type { InstrumentId, Observation, Usage, WorldMap } from '../core/types'
-import type { Agent, AgentAnswer } from './agent'
+import type { CommandSpec } from '../core/commands'
+import type { Usage } from '../core/types'
+import type { AgentAnswer, Brief, Conversation } from './agent'
 
 const MAX_TOKENS = 16_000
 /** Attempts per turn when the output never matches the tool schema. */
 const MAX_ATTEMPTS = 3
 
-const createTools = (instruments: readonly InstrumentId[]): Anthropic.Tool[] =>
-  commandSpecs(instruments).map((spec) => ({
+const createTools = (specs: readonly CommandSpec[]): Anthropic.Tool[] =>
+  specs.map((spec) => ({
     name: spec.name,
     description: spec.description,
     strict: true,
@@ -34,18 +33,13 @@ export interface MessagesClient {
   }
 }
 
-export interface ClaudeAgentOptions {
+export interface ClaudeOptions extends Brief {
   client: MessagesClient
   model: string
-  mission: string
-  map: WorldMap
-  instruments?: InstrumentId[]
-  /** Another drone flies in the same area. */
-  isShared?: boolean
 }
 
 /**
- * Pilots the drone with Claude, one tool call per turn.
+ * Flies a drone or assists the operator with Claude, one tool call per turn.
  *
  * The history only ever grows: the API rejects thinking blocks whose earlier
  * conversation was edited, and an unchanged prefix is also what makes caching
@@ -55,9 +49,8 @@ export interface ClaudeAgentOptions {
  * middle of a flight would make the experiment meaningless, so a refusal ends
  * the flight and is recorded as such.
  */
-export class ClaudeAgent implements Agent {
+export class ClaudeConversation implements Conversation {
   private readonly messages: Anthropic.MessageParam[] = []
-  private readonly system: string
   private readonly tools: Anthropic.Tool[]
   private pendingCalls: Anthropic.ToolUseBlock[] = []
   private readonly total: Usage = {
@@ -67,18 +60,16 @@ export class ClaudeAgent implements Agent {
     cacheWriteTokens: 0,
   }
 
-  constructor(private readonly options: ClaudeAgentOptions) {
-    const instruments = options.instruments ?? []
-    this.system = systemPrompt(options.map, instruments, options.isShared)
-    this.tools = createTools(instruments)
+  constructor(private readonly options: ClaudeOptions) {
+    this.tools = createTools(options.tools)
   }
 
   usage(): Usage {
     return { ...this.total }
   }
 
-  async decide(observation: Observation, signal: AbortSignal): Promise<AgentAnswer> {
-    this.pushObservation(observation)
+  async ask(text: string, ok: boolean, signal: AbortSignal): Promise<AgentAnswer> {
+    this.pushText(text, ok)
 
     let reminded = false
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -113,7 +104,7 @@ export class ClaudeAgent implements Agent {
         {
           model: this.options.model,
           max_tokens: MAX_TOKENS,
-          system: this.system,
+          system: this.options.system,
           tools: this.tools,
           tool_choice: { type: 'auto', disable_parallel_tool_use: true },
           thinking: { type: 'adaptive', display: 'summarized' },
@@ -133,8 +124,7 @@ export class ClaudeAgent implements Agent {
     return response
   }
 
-  private pushObservation(observation: Observation): void {
-    const text = formatObservation(observation)
+  private pushText(text: string, ok: boolean): void {
     const [executed, ...ignored] = this.pendingCalls
     if (!executed) {
       this.messages.push({ role: 'user', content: `Mission: ${this.options.mission}\n\n${text}` })
@@ -148,7 +138,7 @@ export class ClaudeAgent implements Agent {
           type: 'tool_result',
           tool_use_id: executed.id,
           content: text,
-          is_error: !observation.ok,
+          is_error: !ok,
         },
         ...ignored.map((call) => ({
           type: 'tool_result' as const,

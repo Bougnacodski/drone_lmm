@@ -1,12 +1,15 @@
 import { estimateCost } from '../agents/models'
-import { isInstrument } from '../core/commands'
+import { droneName, isInstrument } from '../core/commands'
 import { formatCell } from '../core/instruments'
 import type {
+  CentralId,
   FlightPlan,
   FlightResult,
   InstrumentId,
   Outcome,
   PilotId,
+  Recipient,
+  Sender,
   TurnEntry,
   Usage,
 } from '../core/types'
@@ -19,15 +22,26 @@ export const PILOT_LABEL: Record<PilotId, string> = {
   'demo-gaming': 'Gaming demo',
 }
 
+/** For example "qwen3.5:4b on Huawei". */
+export function describePilot(choice: {
+  pilot: PilotId | CentralId
+  model?: string
+  server?: string
+}): string {
+  const { pilot, model, server } = choice
+  const name = pilot === 'demo-split' ? 'Equal zones demo' : (model ?? PILOT_LABEL[pilot])
+  return server ? `${name} on ${server}` : name
+}
+
 export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
   gps: 'GPS',
   flight_plan: 'flight planner',
   notebook: 'notebook',
   history: 'past flights',
-  radio: 'information exchange',
+  radio: 'radio',
 }
 
-const OUTCOME_LABEL: Record<Outcome, string> = {
+export const OUTCOME_LABEL: Record<Outcome, string> = {
   finished: 'Mission ended by the pilot',
   crashed: 'Drone crashed',
   emergency_stop: 'Emergency stop',
@@ -78,8 +92,8 @@ export function renderEntry(
   button.addEventListener('click', onSelect)
   item.append(button)
 
-  for (const text of entry.observation.messages ?? []) {
-    item.append(create('p', 'message', `Received: “${text}”`))
+  for (const { from, text } of entry.observation.messages ?? []) {
+    item.append(create('p', 'message', `From ${describeSender(from)}: “${text}”`))
   }
   if (entry.decision.explanation) item.append(create('p', '', entry.decision.explanation))
   for (const { text, ...cell } of entry.result.signs ?? []) {
@@ -91,7 +105,7 @@ export function renderEntry(
   }
   if (rest.length > 0) item.append(renderDetails('Full answer', rest.join('\n').trim()))
   if (entry.command?.name === 'send_message') {
-    item.append(create('p', 'message', `Sent: “${entry.command.text}”`))
+    item.append(create('p', 'message', `To ${describeRecipient(entry.command.to)}: “${entry.command.text}”`))
   }
   if (entry.command?.name === 'write_note') {
     item.append(renderDetails('Note', entry.command.text))
@@ -106,6 +120,16 @@ function renderDetails(title: string, text: string): HTMLDetailsElement {
   const details = create('details')
   details.append(create('summary', '', title), create('p', '', text))
   return details
+}
+
+export function describeSender(from: Sender): string {
+  if (from === 'operator') return 'you'
+  return from === 'central' ? 'the central' : `drone ${droneName(from)}`
+}
+
+export function describeRecipient(to: Recipient): string {
+  if (to === 'all') return 'every drone'
+  return to === 'central' ? 'the central' : `drone ${droneName(to)}`
 }
 
 function describeCommand({ command, decision }: TurnEntry): string {

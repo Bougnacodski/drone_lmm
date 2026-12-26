@@ -1,7 +1,7 @@
 import { MODELS } from '../agents/models'
-import type { LocalModel, PublicSettings, SettingsUpdate } from '../core/api'
+import type { LlmModel, PublicSettings, SettingsUpdate } from '../core/api'
 import type { Provider } from '../core/types'
-import { byId, create, errorMessage } from './dom'
+import { byId, createOption, errorMessage } from './dom'
 
 export function setUpSettings(onChange: (settings: PublicSettings) => void): void {
   const dialog = byId<HTMLDialogElement>('settings')
@@ -41,7 +41,7 @@ export function setUpSettings(onChange: (settings: PublicSettings) => void): voi
 
   /** Ollama may be closed or slow, so this never holds up the rest of the dialog. */
   async function refreshLocalModels(selected: string | undefined): Promise<void> {
-    const show = (models: LocalModel[], status: string): void => {
+    const show = (models: LlmModel[], status: string): void => {
       localModel.replaceChildren(
         ...models.map(({ name, cloud, problem }) => {
           const remark = problem ?? (cloud ? 'cloud' : undefined)
@@ -63,9 +63,9 @@ export function setUpSettings(onChange: (settings: PublicSettings) => void): voi
     localHelp.hidden = true
     show([], 'Looking for installed models…')
     try {
-      const models = await window.drone.listLocalModels()
-      show(models, 'No compatible model.')
-      localHelp.hidden = false
+      const local = (await window.drone.listServers()).find(({ kind }) => kind === 'local')
+      show(local?.models ?? [], local?.problem ?? 'No compatible model.')
+      localHelp.hidden = local?.status !== 'online'
     } catch (cause) {
       show([], errorMessage(cause))
     }
@@ -110,10 +110,4 @@ export function setUpSettings(onChange: (settings: PublicSettings) => void): voi
       apiKey: apiKey.value.trim() || undefined,
     })
   })
-}
-
-function createOption(value: string, label: string): HTMLOptionElement {
-  const option = create('option', '', label)
-  option.value = value
-  return option
 }

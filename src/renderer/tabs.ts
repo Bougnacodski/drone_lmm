@@ -1,19 +1,17 @@
 import { byId } from './dom'
 
-/** One tab per kind of simulation. A flight goes on when its tab is hidden. */
-export function setUpTabs(onDuo: () => void): void {
+/** Returns a function that shows a view. A flight goes on when its tab is hidden. */
+export function setUpTabs(onShow: (view: string) => void): (view: string) => void {
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-  /** The buttons and lists of the top bar that only make sense for one of them. */
-  const actions = document.querySelectorAll<HTMLElement>('[data-view]')
+  const viewOf = (tab: HTMLButtonElement): string => tab.getAttribute('aria-controls')!
 
-  const show = (selected: HTMLButtonElement): void => {
-    const view = selected.getAttribute('aria-controls')!
+  const show = (view: string): void => {
     for (const tab of tabs) {
-      tab.setAttribute('aria-selected', String(tab === selected))
-      byId(tab.getAttribute('aria-controls')!).hidden = tab !== selected
+      tab.setAttribute('aria-selected', String(viewOf(tab) === view))
+      byId(viewOf(tab)).hidden = viewOf(tab) !== view
     }
-    actions.forEach((action) => (action.hidden = action.dataset['view'] !== view))
-    if (view === 'duo-view') onDuo()
+    onShow(view)
   }
-  tabs.forEach((tab) => tab.addEventListener('click', () => show(tab)))
+  tabs.forEach((tab) => tab.addEventListener('click', () => show(viewOf(tab))))
+  return show
 }

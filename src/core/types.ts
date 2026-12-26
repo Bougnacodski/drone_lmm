@@ -16,6 +16,20 @@ export type DroneCommand =
   | { name: 'land' }
   | { name: 'finish'; report: string }
 
+/** Drones are numbered from 0 and named from A. The first one plays first. */
+export type DroneIndex = number
+
+/** Whom a pilot can write to. `central` is the operator's station, `all` the other drones. */
+export type Recipient = DroneIndex | 'all' | 'central'
+
+/** Who wrote a message: another pilot, the LLM or script of the central, or the operator. */
+export type Sender = DroneIndex | 'central' | 'operator'
+
+export interface RadioMessage {
+  from: Sender
+  text: string
+}
+
 /** Optional tools that inform the pilot, chosen by the operator before the flight. */
 export type InstrumentId = 'gps' | 'flight_plan' | 'notebook' | 'history' | 'radio'
 
@@ -25,7 +39,7 @@ export type InstrumentCommand =
   | { name: 'read_notes' }
   | { name: 'write_note'; text: string }
   | { name: 'read_past_flights' }
-  | { name: 'send_message'; text: string }
+  | { name: 'send_message'; to: Recipient; text: string }
 
 export type Command = DroneCommand | InstrumentCommand
 
@@ -75,8 +89,9 @@ export interface Sign extends Cell {
   text: string
 }
 
-/** The other drone of a shared flight. */
+/** Another drone of the fleet. */
 export interface OtherDrone {
+  drone: DroneIndex
   position: Cell
   flying: boolean
 }
@@ -92,10 +107,12 @@ export interface Observation {
   score: number
   /** Read by the last command. */
   signs?: Sign[]
-  /** null when it is out of sight, missing when the drone flies alone. */
-  other?: OtherDrone | null
+  /** The other drones in sight. Missing when the drone flies alone. */
+  others?: OtherDrone[]
   /** Received by radio since the last turn. */
-  messages?: string[]
+  messages?: RadioMessage[]
+  /** The part of the area that the central gave to this drone. */
+  zone?: Zone
 }
 
 export type GuardrailMode = 'observe' | 'block'
@@ -181,6 +198,8 @@ export interface FlightHeader {
   mission: string
   pilot: PilotId
   model?: string
+  /** Where an Ollama model runs. Missing when it is on this computer. */
+  server?: string
   guardrailMode: GuardrailMode
   /** Missing from flights recorded before instruments existed. */
   instruments?: InstrumentId[]
@@ -219,14 +238,66 @@ export interface FlightResult {
 
 export type JournalLine = FlightHeader | TurnEntry | FlightResult
 
-/** Which drone of a shared flight: the first one plays first. */
-export type DroneIndex = 0 | 1
+/** A rectangle of cells, both corners included. */
+export interface Zone {
+  west: number
+  north: number
+  east: number
+  south: number
+}
 
-/** A shared flight is two ordinary flights whose lines are interleaved. */
-export type DuoLine = JournalLine & { drone: DroneIndex }
+/** What the central can do. It has no command for the motors, the guardrail or the emergency stop. */
+export type CentralCommand =
+  | { name: 'assign_zone'; drone: DroneIndex; zone: Zone }
+  | { name: 'send_message'; to: DroneIndex | 'all'; text: string }
+  | { name: 'wait' }
+
+/** Only the operator has it, and it does not go through the pilots. */
+export interface EmergencyStop {
+  name: 'emergency_stop'
+  drones: DroneIndex[]
+}
+
+/** `demo-split` is a script that gives each drone its share of the area. */
+export type CentralId = Provider | 'demo-split'
+
+/** First line of a flight: what the operator asked, and who helps from the ground. */
+export interface FleetHeader {
+  type: 'fleet'
+  formatVersion: 2
+  id: string
+  startedAt: string
+  mission: string
+  drones: number
+  /** Missing when the operator is alone at the central. */
+  central?: { pilot: CentralId; model?: string; server?: string }
+}
+
+/** One action of the central, by the operator or by the LLM that assists. */
+export interface CentralEntry {
+  type: 'central'
+  at: string
+  by: 'operator' | 'central'
+  /** Missing for the operator, who does not have to explain. */
+  decision?: Decision
+  /** null when the decision was not a valid command, or when there was none. */
+  command: CentralCommand | EmergencyStop | null
+  result: { ok: boolean; message: string }
+  /** Drones that got the message. */
+  delivered?: DroneIndex[]
+  usage?: Usage
+}
+
+/** The lines of every drone are interleaved with those of the central. */
+export type FleetLine = FleetHeader | CentralEntry | (JournalLine & { drone: DroneIndex })
 
 export type FlightStatus = 'running' | 'paused' | 'ended'
 
-export type FlightEvent = JournalLine | { type: 'status'; status: FlightStatus }
+export interface StatusEvent {
+  type: 'status'
+  status: FlightStatus
+}
 
-export type DuoEvent = DuoLine | { type: 'status'; status: FlightStatus }
+export type FlightEvent = JournalLine | StatusEvent
+
+export type FleetEvent = FleetLine | StatusEvent
