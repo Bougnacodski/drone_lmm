@@ -35,7 +35,7 @@ Do this on the other computer, in PowerShell.
 4. Windows asks whether Node.js may use the network. Allow **private networks** only.
 5. The daemon shows a **pairing code**. Leave its window open.
 
-To start it each time you sign in to Windows, run it once with `--install`. `--uninstall` undoes it.
+To start it each time you sign in to Windows, stop it with Ctrl+C, then run it once with `--install`. `--uninstall` undoes it.
 
 ```powershell
 node drone-daemon.mts --install
