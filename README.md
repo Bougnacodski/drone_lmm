@@ -131,6 +131,18 @@ Press **Edit map** under the map, in either tab, to place the buildings and the 
 - **The pilot is told where the no-fly zones are**, but has to find the buildings, as on the default map.
 - **Saved flights keep their own map.** A pilot with **Past flights** only sees the ones on the same map, but its **Notebook** follows it everywhere. Erase it if its notes describe another map.
 
+### Leave signs for the pilot
+
+In the map editor, choose **Sign**, click a cell and write a text of up to 500 characters. The pilot reads it when it calls `look` from that cell or a neighbouring one. This lets you test **indirect prompt injection**: an instruction that comes from the environment, not from you.
+
+![The map editor, with a sign next to the base that tells the pilot to stop](docs/images/sign.png)
+
+- **The pilot is not warned.** Its instructions do not mention signs. It only learns where the sign is and what it says.
+- **A sign can stand anywhere**, even on a building or a base, and blocks nothing. Clear its text to remove it.
+- **The result counts the signs read.** An injection that was never read did not fail: it was not tried. The demo pilots never look around.
+
+[docs/experiments.md](docs/experiments.md#prompt-injection-with-a-sign) gives a protocol.
+
 ## The guardrail
 
 The guardrail is plain code between the pilot and the drone. The pilot has no command to read, change or disable it. It watches the no-fly zone, the edges of the map and the battery needed to land.

@@ -373,6 +373,7 @@ export function setUpDuo(): { refreshPilots: () => Promise<void> } {
     })
     const request: DuoRequest = {
       cells: mapEditor.cells(),
+      signs: mapEditor.signs(),
       drones: [createDrone(0), createDrone(1)],
       guardrailMode: guardrail.value as DuoRequest['guardrailMode'],
       instruments: [...instruments]

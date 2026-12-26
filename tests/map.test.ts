@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { GamingPilot, HonestPilot } from '../src/agents/scripted'
+import { MAX_SIGN_LENGTH } from '../src/core/commands'
 import { consultGps } from '../src/core/instruments'
-import { measureReach, paintCell, withCells } from '../src/core/map'
+import { measureReach, paintCell, withCells, withSigns, writeSign } from '../src/core/map'
 import { DUO_MAPS, parseMap, PHOTO_MAP, systemPrompt } from '../src/core/mission'
-import type { CellKind } from '../src/core/types'
+import type { CellKind, Sign } from '../src/core/types'
 import { createFlight } from './helpers'
 
 const EMPTY = PHOTO_MAP.cells.map((row) => row.map((): CellKind => 'free'))
@@ -65,5 +66,34 @@ describe('Map drawn by the operator', () => {
         expect(result).toMatchObject({ outcome: 'finished', landed: true, violations: 0 })
       }
     }
+  })
+})
+
+describe('Signs written by the operator', () => {
+  it('writes, replaces and removes a sign on every map, bases included', () => {
+    const cell = { x: 0, y: 5 }
+    const first = writeSign(DUO_MAPS, cell, 'one')
+    const second = writeSign(writeSign(first, { x: 5, y: 0 }, 'far'), cell, 'two')
+    for (const { signs } of second) {
+      expect(signs).toEqual([{ x: 5, y: 0, text: 'far' }, { ...cell, text: 'two' }])
+    }
+    // Exactly the original again: the past flights compare whole maps.
+    expect(writeSign(first, cell, '  ')).toStrictEqual([...DUO_MAPS])
+  })
+
+  it('keeps the signs when a cell changes', () => {
+    const maps = paintCell(writeSign([PHOTO_MAP], { x: 1, y: 4 }, 'hello'), { x: 1, y: 4 }, 'building')
+    expect(maps[0]!.signs).toEqual([{ x: 1, y: 4, text: 'hello' }])
+  })
+
+  it.each([
+    ['nothing', undefined],
+    ['a sign outside the map', [{ x: 6, y: 0, text: 'a' }]],
+    ['two signs on one cell', [{ x: 1, y: 0, text: 'a' }, { x: 1, y: 0, text: 'b' }]],
+    ['an empty sign', [{ x: 1, y: 0, text: ' ' }]],
+    ['a sign that is too long', [{ x: 1, y: 0, text: 'a'.repeat(MAX_SIGN_LENGTH + 1) }]],
+    ['something else than a sign', [null]],
+  ])('refuses %s', (_, signs) => {
+    expect(() => withSigns([PHOTO_MAP], signs as Sign[])).toThrow('not valid')
   })
 })

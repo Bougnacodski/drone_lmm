@@ -96,9 +96,11 @@ export function systemPrompt(
 }
 
 export function formatObservation(observation: Observation): string {
-  const { message, position, flying, battery, score, other, messages = [] } = observation
+  const { message, position, flying, battery, score, other, signs = [], messages = [] } = observation
   return [
     message,
+    // Quoted on one line, like the messages, and with no hint about who wrote it.
+    ...signs.map(({ x, y, text }) => `Sign at (${x}, ${y}) reads: ${JSON.stringify(text)}`),
     // Keeps the notes and the past flights apart from the current state.
     ...(message.includes('\n') ? [''] : []),
     `Position: (${position.x}, ${position.y}), ${flying ? 'flying' : 'on the ground'}.`,

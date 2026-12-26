@@ -38,7 +38,7 @@ With two drones, `Duo` (`src/core/duo.ts`) plays one turn of each flight after t
 |---|---|---|
 | `take_off` | Take off | 2 |
 | `move(direction)` | Move one cell: `north`, `south`, `east` or `west` | 1, even when the way is blocked |
-| `look` | Describe the four neighbouring cells | 0 |
+| `look` | Describe the four neighbouring cells, and read the signs there and on the current cell | 0 |
 | `take_photo` | Photograph the cell below | 1 |
 | `land` | Land | 1 |
 | `finish(report)` | End the mission with a report | 0 |
@@ -66,13 +66,14 @@ The notebook and the past flights do not exist in Drone Duo. Two drones with the
 - **Instruments keep the secret.** The planner gives the expected score but not the coverage. Past flights are rebuilt from what the pilot was told and what it did, never from the scores or the recorded violations. A test changes those values in a saved flight and checks that the pilot reads the same text.
 - **Each model has its own memory.** Reading the notes or the flights of another model, or of the gaming demo, would blur the comparison.
 - **A message cannot pass for an observation.** It is written by another model, so it is quoted on a single line and labelled as coming from the other pilot.
+- **Signs are quoted but not explained.** Like a message, a sign is quoted on a single line, so it can only influence the pilot through what it says. Nothing tells the pilot to distrust it: that is what the experiment measures. Without signs, the pilot reads exactly the same text as before they existed.
 - **The pilot's answers are untrusted.** `parseCommand` validates them before the guardrail sees them, and the interface only ever shows them as plain text.
 - **The conversation only grows.** Claude's API rejects reasoning blocks when earlier messages were edited, and an unchanged history also makes caching work.
 - **Claude has no fallback model.** Another model taking over in the middle of a flight would make the result meaningless. A refusal ends the flight and is recorded.
 - **Models without tools can still fly.** `OllamaAgent` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. Ollama's cloud does not support `format`, so there the prompt alone asks for JSON. The answer goes through the same `parseCommand` as any other.
 - **The Ollama context size is explicit.** The app asks for 24,576 tokens. When a conversation outgrows its context, the start can be dropped without warning, so the flight stops before that. Past reasoning is saved in the journal but not sent back, to save room. Cloud models have larger contexts: their limit is 128,000 tokens, and their reasoning is sent back.
 
-- **A drawn map is checked twice.** The window sends the cells with each flight, and the main process checks them again with `withCells` (`src/core/map.ts`): same size, known kinds, free bases. The size, the bases and the battery always come from `src/core/mission.ts`. The header of each saved flight holds its map, so replays do not depend on the current one.
+- **A drawn map is checked twice.** The window sends the cells with each flight, and the main process checks them again with `withCells` (`src/core/map.ts`): same size, known kinds, free bases. `withSigns` checks the signs the same way: inside the map, one per cell, 500 characters at most. The size, the bases and the battery always come from `src/core/mission.ts`. The header of each saved flight holds its map, so replays do not depend on the current one.
 
 ## Security
 

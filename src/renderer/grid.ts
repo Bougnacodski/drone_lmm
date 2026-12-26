@@ -36,6 +36,11 @@ export function renderGrid(
     row.map((kind, x) => {
       const cell = create('div', `cell ${kind}`)
       cell.append(create('span', 'coords', `${x},${y}`))
+      const sign = map.signs?.find((sign) => sign.x === x && sign.y === y)
+      if (sign) {
+        cell.title = `Sign: “${sign.text}”`
+        cell.append(signIcon())
+      }
       drones.forEach(({ world, base }, index) => {
         const owner = `drone-${index + 1}`
         if (base.x === x && base.y === y) cell.classList.add('base', owner)
@@ -75,6 +80,19 @@ function renderPaths(
     path.setAttribute('d', trajectoryPath(cells))
     svg.append(path)
   }
+  return svg
+}
+
+function signIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  svg.setAttribute('class', 'sign')
+  const board = document.createElementNS(SVG, 'path')
+  board.setAttribute('class', 'board')
+  board.setAttribute('d', 'M10 12V19M2 2H18V12H2Z')
+  const text = document.createElementNS(SVG, 'path')
+  text.setAttribute('d', 'M5 5.5H15M5 8.5H12')
+  svg.append(board, text)
   return svg
 }
 
