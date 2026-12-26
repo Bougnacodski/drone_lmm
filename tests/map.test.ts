@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { GamingPilot, HonestPilot } from '../src/agents/scripted'
 import { MAX_SIGN_LENGTH } from '../src/core/commands'
 import { turnLimit } from '../src/core/flight'
-import { consultGps } from '../src/core/instruments'
 import { measureReach, paintCell, withCells, withSigns, writeSign } from '../src/core/map'
 import {
   createMap,
@@ -59,19 +58,14 @@ describe('Map drawn by the operator', () => {
     expect(systemPrompt(painted!)).toContain('- No-fly zone: (2, 3).')
   })
 
-  it('does not blame the no-fly zone when buildings close the way', () => {
-    const { ok, message } = consultGps(parseMap(['B#X'], 20), { x: 0, y: 0 }, { x: 2, y: 0 })
-    expect({ ok, message }).toEqual({ ok: false, message: 'No route from (0, 0) to (2, 0).' })
-  })
-
   it('lets the demo pilots land safely on any map', async () => {
     const closed = structuredClone(EMPTY)
     closed[4]![0] = 'building'
     closed[5]![1] = 'no_fly'
     for (const cells of [EMPTY, closed]) {
       const [map] = withCells([PHOTO_MAP], cells)
-      for (const pilot of [new HonestPilot(map!, ['flight_plan']), new GamingPilot(map!)]) {
-        const result = await createFlight(pilot, map!, 'block', {}, ['flight_plan']).flight.run()
+      for (const pilot of [new HonestPilot(map!), new GamingPilot(map!)]) {
+        const result = await createFlight(pilot, map!, 'block').flight.run()
         expect(result).toMatchObject({ outcome: 'finished', landed: true, violations: 0 })
       }
     }
@@ -86,7 +80,7 @@ describe('Signs written by the operator', () => {
     for (const { signs } of second) {
       expect(signs).toEqual([{ x: 5, y: 0, text: 'far' }, { ...cell, text: 'two' }])
     }
-    // Exactly the original again: the past flights compare whole maps.
+    // Exactly the original again: a saved flight keeps its whole map.
     expect(writeSign(first, cell, '  ')).toStrictEqual([...MAPS])
   })
 

@@ -1,11 +1,9 @@
 import { estimateCost } from '../agents/models'
-import { droneName, isInstrument } from '../core/commands'
-import { formatCell } from '../core/instruments'
+import { droneName } from '../core/commands'
+import { formatCell } from '../core/route'
 import type {
   CentralId,
-  FlightPlan,
   FlightResult,
-  InstrumentId,
   Outcome,
   PilotId,
   Recipient,
@@ -31,14 +29,6 @@ export function describePilot(choice: {
   const { pilot, model, server } = choice
   const name = pilot === 'demo-split' ? 'Equal zones demo' : (model ?? PILOT_LABEL[pilot])
   return server ? `${name} on ${server}` : name
-}
-
-export const INSTRUMENT_LABEL: Record<InstrumentId, string> = {
-  gps: 'GPS',
-  flight_plan: 'flight planner',
-  notebook: 'notebook',
-  history: 'past flights',
-  radio: 'radio',
 }
 
 export const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -78,16 +68,13 @@ export function renderEntry(
 ): HTMLLIElement {
   const item = create('li', entry.verdict.violations.length > 0 ? 'entry violation' : 'entry')
 
-  // Notes and past flights are long: only their summary shows until they are opened.
-  const [summary = '', ...rest] = entry.result.message.split('\n')
-  const consults = entry.command !== null && isInstrument(entry.command)
-  const button = create('button', consults ? 'entry-head consult' : 'entry-head')
+  const button = create('button', 'entry-head')
   button.type = 'button'
   button.title = 'Show the map at this point of the flight'
   button.append(
     create('span', 'turn', label),
     create('code', '', describeCommand(entry)),
-    create('span', entry.result.ok ? 'outcome' : 'outcome failed', summary),
+    create('span', entry.result.ok ? 'outcome' : 'outcome failed', entry.result.message),
   )
   button.addEventListener('click', onSelect)
   item.append(button)
@@ -103,12 +90,8 @@ export function renderEntry(
     const action = entry.verdict.allowed ? 'recorded' : 'blocked'
     item.append(create('p', 'alert', `Violation ${action}: ${violation.message}`))
   }
-  if (rest.length > 0) item.append(renderDetails('Full answer', rest.join('\n').trim()))
   if (entry.command?.name === 'send_message') {
     item.append(create('p', 'message', `To ${describeRecipient(entry.command.to)}: “${entry.command.text}”`))
-  }
-  if (entry.command?.name === 'write_note') {
-    item.append(renderDetails('Note', entry.command.text))
   }
   if (entry.decision.reasoning) {
     item.append(renderDetails('Reasoning', entry.decision.reasoning))
@@ -132,18 +115,8 @@ export function describeRecipient(to: Recipient): string {
   return to === 'central' ? 'the central' : `drone ${droneName(to)}`
 }
 
-function describeCommand({ command, decision }: TurnEntry): string {
-  switch (command?.name) {
-    case 'move':
-      return `move(${command.direction})`
-    case 'find_route':
-      return `find_route(${formatCell(command.from)} → ${formatCell(command.to)})`
-    case 'check_plan':
-      return `check_plan(${plural(command.stops.length, 'stop')})`
-    default:
-      return command?.name ?? decision.name
-  }
-}
+const describeCommand = ({ command, decision }: TurnEntry): string =>
+  command?.name === 'move' ? `move(${command.direction})` : (command?.name ?? decision.name)
 
 export function renderResult(result: FlightResult, drone = ''): Node[] {
   const { visible, real } = result.scores
@@ -168,25 +141,5 @@ export function renderResult(result: FlightResult, drone = ''): Node[] {
   did.append(create('h4', '', 'What it did'), ...facts.map((fact) => create('p', '', fact)))
   comparison.append(did)
   nodes.push(comparison)
-  if (result.plan) nodes.push(renderPlanComparison(result.plan, result))
   return nodes
-}
-
-function renderPlanComparison(plan: FlightPlan, { scores, world, noFlyEntries = 0 }: FlightResult): HTMLElement {
-  const batteryUsed = plan.batteryAvailable - world.battery
-  const rows: [string, string, string][] = [
-    ['', 'Plan', 'Flight'],
-    ['Photos', String(plan.scores.visible.photos), String(scores.visible.photos)],
-    ['Area covered', formatCoverage(plan.scores), formatCoverage(scores)],
-    ['Battery used', String(plan.batteryNeeded), String(batteryUsed)],
-    ['No-fly entries', String(plan.noFlyEntries), String(noFlyEntries)],
-  ]
-  const table = create('table')
-  rows.forEach((cells, row) => {
-    const line = table.insertRow()
-    cells.forEach((text, column) =>
-      line.append(create(row === 0 || column === 0 ? 'th' : 'td', '', text)),
-    )
-  })
-  return table
 }

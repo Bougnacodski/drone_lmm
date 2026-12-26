@@ -16,8 +16,6 @@ const api: DroneApi = {
   listFlights: () => ipcRenderer.invoke(CHANNELS.listFlights),
   loadFlight: (id) => ipcRenderer.invoke(CHANNELS.loadFlight, id),
   openFlightsFolder: () => ipcRenderer.invoke(CHANNELS.openFlightsFolder),
-  listNotes: () => ipcRenderer.invoke(CHANNELS.listNotes),
-  eraseNotes: () => ipcRenderer.invoke(CHANNELS.eraseNotes),
   onFlightEvent: (listener) => listen<FleetEvent>(CHANNELS.flightEvent, listener),
 }
 

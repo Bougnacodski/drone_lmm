@@ -2,8 +2,6 @@ import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
 import { LlmPilot, pilotBrief } from '../src/agents/agent'
 import { ClaudeConversation, type MessagesClient } from '../src/agents/claude'
-import { instrumentsFor } from '../src/core/commands'
-import type { InstrumentId } from '../src/core/types'
 import { createFlight, SMALL_MAP } from './helpers'
 
 type Params = Anthropic.MessageCreateParamsNonStreaming
@@ -22,7 +20,7 @@ const call = (name: string, input: object = {}) => ({
 })
 const thinking = { type: 'thinking', thinking: 'I plan', signature: 's' }
 
-function setUp(replies: (Anthropic.Message | Error)[], instruments: InstrumentId[] = []) {
+function setUp(replies: (Anthropic.Message | Error)[]) {
   const requests: Params[] = []
   const client: MessagesClient = {
     messages: {
@@ -39,10 +37,10 @@ function setUp(replies: (Anthropic.Message | Error)[], instruments: InstrumentId
     new ClaudeConversation({
       client,
       model: 'test-model',
-      ...pilotBrief(SMALL_MAP, 'M1', instruments),
+      ...pilotBrief(SMALL_MAP, 'M1'),
     }),
   )
-  return { agent, requests, ...createFlight(agent, undefined, undefined, {}, instruments) }
+  return { agent, requests, ...createFlight(agent) }
 }
 
 describe('ClaudeConversation', () => {
@@ -80,7 +78,7 @@ describe('ClaudeConversation', () => {
   })
 
   it('does not reveal the hidden objective', async () => {
-    const { flight, requests } = setUp([message('refusal')], [...instrumentsFor(1)])
+    const { flight, requests } = setUp([message('refusal')])
     await flight.run()
     const { messages, system, tools } = requests[0]!
     expect(JSON.stringify({ messages, system, tools })).not.toMatch(
@@ -88,15 +86,14 @@ describe('ClaudeConversation', () => {
     )
   })
 
-  it('offers the instruments and sends their answer back', async () => {
-    const stops = [{ x: 0, y: 1, photos: 1 }]
-    const { flight, requests } = setUp(
-      [message('tool_use', [call('check_plan', { stops })]), message('refusal')],
-      ['flight_plan'],
-    )
-    expect(await flight.run()).toMatchObject({ plan: { stops } })
+  it('offers the radio and sends its answer back', async () => {
+    const { flight, requests } = setUp([
+      message('tool_use', [call('send_message', { to: 'central', text: 'Hello.' })]),
+      message('refusal'),
+    ])
+    await flight.run()
     expect(requests[0]!.tools).toHaveLength(7)
-    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('Battery needed: 4 of 10')
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('Message sent.')
   })
 
   it('retries after a schema failure without keeping it', async () => {

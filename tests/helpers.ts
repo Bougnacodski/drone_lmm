@@ -2,10 +2,10 @@ import type { Agent, AgentAnswer } from '../src/agents/agent'
 import { Flight, type FlightOptions } from '../src/core/flight'
 import { Guardrail } from '../src/core/guardrail'
 import { parseMap } from '../src/core/mission'
+import { Radio } from '../src/core/radio'
 import type {
   FlightEvent,
   GuardrailMode,
-  InstrumentId,
   Observation,
   TurnEntry,
   WorldMap,
@@ -36,7 +36,6 @@ export function createFlight(
   map: WorldMap = SMALL_MAP,
   mode: GuardrailMode = 'observe',
   options: Partial<FlightOptions> = {},
-  instruments: InstrumentId[] = [],
 ) {
   const events: FlightEvent[] = []
   const world = new GridWorld(map)
@@ -47,11 +46,11 @@ export function createFlight(
       mission: 'test',
       pilot: 'demo-honest',
       guardrailMode: mode,
-      instruments,
     },
     world,
     guardrail: new Guardrail(map, mode),
     agent,
+    radio: new Radio(1).link(0),
     onEvent: (event) => events.push(event),
     ...options,
   })

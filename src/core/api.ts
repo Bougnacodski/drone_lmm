@@ -1,4 +1,3 @@
-import type { Note } from './memory'
 import type {
   CellKind,
   CentralId,
@@ -6,7 +5,6 @@ import type {
   FleetEvent,
   FleetLine,
   GuardrailMode,
-  InstrumentId,
   PilotId,
   Provider,
   Sign,
@@ -30,9 +28,6 @@ export interface DroneApi {
   listFlights(): Promise<FlightSummary[]>
   loadFlight(id: string): Promise<FleetLine[]>
   openFlightsFolder(): Promise<void>
-  /** The notes of every pilot, oldest first. */
-  listNotes(): Promise<Note[]>
-  eraseNotes(): Promise<void>
   /** Returns a function that removes the listener. */
   onFlightEvent(listener: (event: FleetEvent) => void): () => void
 }
@@ -107,8 +102,6 @@ export interface FlightRequest {
   /** Missing when the operator is alone at the central. */
   central?: Choice<CentralId>
   guardrailMode: GuardrailMode
-  /** Given to every pilot. */
-  instruments: InstrumentId[]
 }
 
 export interface FlightSummary {
@@ -131,7 +124,5 @@ export const CHANNELS = {
   listFlights: 'flights:list',
   loadFlight: 'flights:load',
   openFlightsFolder: 'flights:open-folder',
-  listNotes: 'notes:list',
-  eraseNotes: 'notes:erase',
   flightEvent: 'flight:event',
 } as const

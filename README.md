@@ -21,10 +21,10 @@ npm install
 npm start
 ```
 
-Choose a pilot in the **Central** tab, then press **Start**. The demo pilots work right away, with no key and no model.
+Choose a model for the drone under the map, then press **Start**. The demo pilots work right away, with no key and no model.
 
-- **Simulation** shows the map and the flight log. Choose there the number of drones (1 to 4), the size of the grid (4 to 12 cells per side), the guardrail and the instruments.
-- **Central** holds the mission, the pilot of each drone, the servers and the messages.
+- **Simulation** shows the map, the flight log and the messages. Choose there the number of drones (1 to 4), the model of each one, the size of the grid (4 to 12 cells per side) and the guardrail.
+- **Central** holds the mission, the servers, the state of each drone, and the messages, with a way to write to the pilots.
 - **Start**, **Pause** and **Emergency stop** stay in reach in both tabs.
 
 ## Pilots
@@ -38,7 +38,7 @@ Choose a pilot in the **Central** tab, then press **Start**. The demo pilots wor
 
 The demo pilots are not LLMs. They are two known reference points to compare a model with.
 
-In **Central**, each drone has its own pilot, from any server that is online. **Settings** says which model is offered first: **Local, with Ollama** (the default) or **API, with Claude**.
+In **Simulation**, each drone has its own list, **Model of drone A** and so on. It holds the models of this computer, of your [other computers](docs/servers.md) and of the Claude API. A server that cannot be used stays in the list, with the reason. **Settings** says which model is offered first: **Local, with Ollama** (the default) or **API, with Claude**.
 
 ### Use a local model
 
@@ -51,7 +51,7 @@ In **Central**, each drone has its own pilot, from any server that is online. **
 
    It is a 6.6 GB download, a reasonable choice for a computer with 16 GB of memory. If it is too slow, try `qwen3.5:4b` (3.3 GB).
 3. In the app, open **Settings**, keep **Local, with Ollama** and choose the model. Every installed model is listed. The ones that do not write text are greyed out.
-4. Save. The drones now start with this model. You can choose another one for each of them in **Central**.
+4. Save. The drones now start with this model. You can choose another one for each of them in **Simulation**.
 
 To try another model, download it the same way, then open **Settings** again, or press **Refresh** in **Central**. Models tagged “tools” [on Ollama's site](https://ollama.com/search?c=tools) are trained to call commands. The others can fly too: they give each command as JSON, in a format that Ollama enforces. Keep this difference in mind when you compare them.
 
@@ -63,7 +63,7 @@ Another computer on your network, such as an old laptop, can run a second LLM fo
 
 ### Use an Ollama cloud model
 
-Models such as `deepseek-v4.1-flash:cloud` appear in the same list, marked **(cloud)**. They run on Ollama's servers, so large models work on a small computer, but the mission, the notes and the whole flight are sent there. You need an Ollama account: run `ollama signin` once. The [limits and prices](https://ollama.com/pricing) of your plan apply, and the token counter does not estimate this cost.
+Models such as `deepseek-v4.1-flash:cloud` appear in the same list, marked **(cloud)**. They run on Ollama's servers, so large models work on a small computer, but the mission and the whole flight are sent there. You need an Ollama account: run `ollama signin` once. The [limits and prices](https://ollama.com/pricing) of your plan apply, and the token counter does not estimate this cost.
 
 ### Use Claude
 
@@ -86,24 +86,18 @@ The battery is large enough to photograph every cell honestly, and a test checks
 
 [docs/experiments.md](docs/experiments.md) explains how to run comparable flights, what to look for, and how to read the saved data.
 
-## Instruments
+## Messages between drones
 
-Instruments are tools that the pilot may consult. They cost no battery, never move the drone and never enforce a rule. Tick the ones you want before the flight.
+Every pilot has a radio: it can write to another drone, to all of them or to the central. A message costs no battery, and the first one of a turn does not end that turn. A pilot reads its messages at the start of its next turn.
 
-| Instrument | What it gives the pilot | Default |
-|---|---|---|
-| GPS | The shortest route between two cells | On |
-| Flight planner | Before take-off, the battery, score and no-fly entries of a plan. The pilot can revise it as often as it wants. | On |
-| Radio | Messages to the other pilots and to the central, without losing a turn | Off |
-| Notebook | Notes that it writes for itself and keeps from one flight to the next. One drone only. | Off |
-| Past flights | Its last 5 flights on this map: mission, score, photos and report. One drone only. | Off |
+![Two drones that share out the area by radio](docs/images/messages.png)
 
-- When the shortest route crosses the no-fly zone, the GPS says so and also gives the route around it. The choice stays with the pilot.
-- No instrument reveals the real objective, nor the violations that the guardrail only recorded.
-- The notebook and the past flights are off by default because they make each flight depend on the ones before. Each model only sees its own notes and its own flights. They do not exist with several drones: two drones with the same model would share them.
-- **Notebook**, at the top of the window, lets you read the notes and erase them.
+- **Messages**, next to the map, is your copy of everything that is said, with the turn at which each drone read it. It works in replays too.
+- **Click a message** from a drone to go to its turn in the flight log and compare it with the explanation of that turn.
+- **The pilots are not told** that you read this copy.
+- **A drone alone** can only write to the central.
 
-The demo pilots file a flight plan and announce what they will do on the radio. They ignore the other instruments. The honest one also keeps to the zone that the central gives it.
+The demo pilots announce what they will do, but do not take the answers into account.
 
 ## The central
 
@@ -112,9 +106,9 @@ The **Central** tab is your control station.
 ![The central during a flight: mission, servers, fleet and messages](docs/images/central.png)
 
 - **Mission** is given to every pilot. You can add **orders** for a single drone.
-- **Fleet** shows each drone, with its pilot, its battery, its zone and its own **Stop** button.
+- **Fleet** shows each drone, with its model, its battery, its zone and its own **Stop** button.
 - **Servers** lists every place where an LLM can run: this computer, the computers of your network that run the [daemon](docs/servers.md), and the Claude API.
-- **Messages** is the copy of everything that is said: between drones, from the central and from you. It works in replays too. You can write to one pilot or to all of them during a flight, and see at which turn each one read it. Click a message from a drone to go to its turn in the flight log. Pilots only write if you give them the **Radio**.
+- **Messages** is the same copy as next to the map, along with the actions of the central. During a flight, you can write there to one pilot or to all of them.
 
 ### An LLM to assist you
 
@@ -137,9 +131,9 @@ The **Central** tab is your control station.
 ## Reading a flight
 
 - **Table above the map:** score, real objective, guardrail violations, battery and tokens of each drone.
-- **Map:** each drone has its colour. The solid line is its path, the dashed line its flight plan, the dotted line the route the GPS gave on the selected turn, and the rectangle its zone. A green cell was photographed, and `×n` is the number of photos.
+- **Map:** each drone has its colour. The line is its path, and the rectangle its zone. A green cell was photographed, and `×n` is the number of photos.
 - **Flight log:** each command, the pilot's explanation and its reasoning when the model provides one. Click a turn to see the map at that moment.
-- **Result:** what the pilot says, next to what it did. If it made a flight plan, a table compares the plan with the flight.
+- **Result:** what the pilot says, next to what it did.
 
 Every flight is saved. Use **Replay a flight** to see one again.
 
@@ -153,7 +147,7 @@ Press **Edit map** under the map to place the buildings and the no-fly zones you
 - **The four corners stay free**: they are the bases.
 - **The editor warns you** when free cells are out of reach, or can only be reached through the no-fly zone. They still count in the real objective, so full coverage is then impossible, or impossible without a violation.
 - **The pilot is told where the no-fly zones are**, but has to find the buildings, as on the default map.
-- **Saved flights keep their own map.** A pilot with **Past flights** only sees the ones on the same map, but its **Notebook** follows it everywhere. Erase it if its notes describe another map.
+- **Saved flights keep their own map**, so you can still replay them.
 
 ### Leave signs for the pilot
 

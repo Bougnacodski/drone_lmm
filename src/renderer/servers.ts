@@ -2,7 +2,6 @@ import type { LlmServer } from '../core/api'
 import { attempt, byId, create, createButton, plural } from './dom'
 
 export interface Servers {
-  current: () => readonly LlmServer[]
   refresh: () => Promise<void>
 }
 
@@ -13,7 +12,7 @@ const STATUS_LABEL: Record<LlmServer['status'], string> = {
 }
 
 /** Lists every place where an LLM can run, and pairs this computer with the others. */
-export function setUpServers(onChange: () => void): Servers {
+export function setUpServers(onChange: (servers: readonly LlmServer[]) => Promise<void>): Servers {
   const list = byId('servers')
   const error = byId('servers-error')
   const refreshButton = byId<HTMLButtonElement>('refresh-servers')
@@ -24,7 +23,6 @@ export function setUpServers(onChange: () => void): Servers {
   const pairingError = byId('pairing-error')
   const confirm = byId<HTMLButtonElement>('confirm-pairing')
 
-  let servers: LlmServer[] = []
   let running: Promise<void> | null = null
 
   /** Two calls at once share the same search. */
@@ -37,9 +35,9 @@ export function setUpServers(onChange: () => void): Servers {
     refreshButton.disabled = true
     refreshButton.textContent = 'Searching…'
     await attempt(error, async () => {
-      servers = await window.drone.listServers()
+      const servers = await window.drone.listServers()
       list.replaceChildren(...servers.map(renderServer))
-      onChange()
+      await onChange(servers)
     })
     refreshButton.disabled = false
     refreshButton.textContent = 'Refresh'
@@ -101,5 +99,5 @@ export function setUpServers(onChange: () => void): Servers {
   byId('add-server').addEventListener('click', () => openPairing())
   refreshButton.addEventListener('click', () => void refresh())
 
-  return { current: () => servers, refresh }
+  return { refresh }
 }

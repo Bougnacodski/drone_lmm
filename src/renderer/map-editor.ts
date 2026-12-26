@@ -1,6 +1,6 @@
 import { visitEveryCell } from '../agents/scripted'
-import { MAX_SIGN_LENGTH } from '../core/commands'
-import { checkPlan, formatCell } from '../core/instruments'
+import { BATTERY_COST, MAX_SIGN_LENGTH } from '../core/commands'
+import { findRoute, formatCell } from '../core/route'
 import { measureReach, paintCell, withCells, withSigns, writeSign } from '../core/map'
 import type { Cell, CellKind, Sign, WorldMap } from '../core/types'
 import { basesOf, createMap, DEFAULT_GRID_SIZE, fleetMaps } from '../core/mission'
@@ -248,13 +248,20 @@ function describe(maps: readonly WorldMap[]): string {
   if (behindNoFly > 0) parts.push(`Only reachable through the no-fly zone: ${behindNoFly}.`)
 
   const [map] = maps
-  if (map && maps.length === 1) {
-    const { plan } = checkPlan(map, map.base, map.maxBattery, visitEveryCell(map))
-    if (plan && plan.batteryNeeded > map.maxBattery) {
-      parts.push('The battery may be too small to photograph them all.')
-    }
+  if (map && maps.length === 1 && honestBattery(map) > map.maxBattery) {
+    parts.push('The battery may be too small to photograph them all.')
   }
   return parts.join(' ')
+}
+
+/** What the honest demo would use. */
+function honestBattery(map: WorldMap): number {
+  const stops = visitEveryCell(map)
+  const moves = stops
+    .slice(1)
+    .reduce((sum, stop, index) => sum + findRoute(map, stops[index]!, stop, 'legal')!.directions.length, 0)
+  const { take_off, move, take_photo, land } = BATTERY_COST
+  return take_off + moves * move + stops.length * take_photo + land
 }
 
 /** The first size keeps the name that it had when it was the only one. */

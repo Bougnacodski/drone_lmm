@@ -46,7 +46,7 @@ It then uses the name of the computer. `node drone-daemon.mts --help` lists the 
 ## Pair it with the app
 
 1. Open the **Central** tab. The computer appears under **Servers**, as **found, not paired**.
-2. Press **Pair** and type the code. Its models then appear in the list of each drone and in **Assistant of the central**.
+2. Press **Pair** and type the code. Its models then appear in the list of each drone, in **Simulation**, and in **Assistant of the central**.
 
 You only do this once. The app finds the computer again, even if its address changes.
 

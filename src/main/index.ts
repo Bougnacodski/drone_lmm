@@ -9,7 +9,6 @@ import {
 import type { DroneIndex } from '../core/types'
 import { FlightController } from './flight-controller'
 import { Journal } from './journal'
-import { Notebook } from './notebook'
 import { ServerRegistry } from './servers'
 import { SettingsStore } from './settings'
 import { systemVault } from './vault'
@@ -52,8 +51,7 @@ void app.whenReady().then(() => {
     async () => (await settings.getPublic()).hasApiKey,
   )
   const journal = new Journal(join(userData, 'flights'), join(userData, 'duo-flights'))
-  const notebook = new Notebook(join(userData, 'notebook.json'))
-  const flights = new FlightController(settings, servers, journal, notebook, (event) =>
+  const flights = new FlightController(settings, servers, journal, (event) =>
     window?.webContents.send(CHANNELS.flightEvent, event),
   )
 
@@ -71,8 +69,6 @@ void app.whenReady().then(() => {
   )
   ipcMain.handle(CHANNELS.listFlights, () => journal.list())
   ipcMain.handle(CHANNELS.loadFlight, (_, id: string) => journal.load(id))
-  ipcMain.handle(CHANNELS.listNotes, () => notebook.list())
-  ipcMain.handle(CHANNELS.eraseNotes, () => notebook.clear())
   ipcMain.handle(CHANNELS.openFlightsFolder, async () => {
     const error = await shell.openPath(journal.folder)
     if (error) throw new Error(error)

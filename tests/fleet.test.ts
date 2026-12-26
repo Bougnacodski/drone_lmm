@@ -30,7 +30,6 @@ import type {
   FleetLine,
   FlightResult,
   GuardrailMode,
-  InstrumentId,
   TurnEntry,
   WorldMap,
 } from '../src/core/types'
@@ -50,7 +49,6 @@ function createFleet(
   agents: Agent[],
   maps: readonly WorldMap[] = ROW,
   mode: GuardrailMode = 'observe',
-  instruments: InstrumentId[] = [],
   central?: CentralAgent,
 ) {
   const size = agents.length
@@ -71,7 +69,6 @@ function createFleet(
         mission: 'test',
         pilot: 'demo-honest',
         guardrailMode: mode,
-        instruments,
       },
       world,
       guardrail: new Guardrail(map, mode),
@@ -223,7 +220,7 @@ describe('radio', () => {
 
   it('carries messages to the next turn of the other pilot, once', async () => {
     const agents = talk()
-    const { fleet, turns } = createFleet(agents, ROW, 'observe', ['radio'])
+    const { fleet, turns } = createFleet(agents, ROW, 'observe')
     await fleet.run()
     const [, second] = agents
     expect(second.seen.map(({ messages }) => messages?.length ?? 0)).toEqual([1, 0, 0, 0, 0, 0])
@@ -243,7 +240,7 @@ describe('radio', () => {
       new ListAgent([['send_message', { to: 'all', text: 'All' }], ['look'], ['send_message', { to: 'Drone C', text: 'C' }]]),
       ...listeners,
     ]
-    await createFleet(agents, maps, 'observe', ['radio']).fleet.run()
+    await createFleet(agents, maps, 'observe').fleet.run()
     const heard = listeners.map(({ seen }) => seen.flatMap(({ messages = [] }) => messages))
     expect(heard).toEqual([[{ from: 0, text: 'All' }], [{ from: 0, text: 'All' }, { from: 0, text: 'C' }]])
   })
@@ -254,19 +251,24 @@ describe('radio', () => {
       [new ListAgent([chat, chat, chat, chat]), new ListAgent([['look'], ['look']])],
       ROW,
       'observe',
-      ['radio'],
     )
     await fleet.run()
     expect(order(turns())).toBe('001001')
   })
 
-  it('does not exist unless the operator allows it', async () => {
-    const agents = talk()
-    await createFleet(agents).fleet.run()
-    expect(agents[0].seen[1]?.message).toBe('Unknown command: send_message.')
-    expect(agents[1].seen.every(({ messages }) => messages === undefined)).toBe(true)
-    expect(systemPrompt(PHOTO_MAP, [], { self: 0, size: 2 })).not.toMatch(/radio|send_message/)
-    expect(systemPrompt(PHOTO_MAP)).not.toMatch(/other drone|fleet|central|operator can/)
+  it('only reaches the central when the drone is alone', async () => {
+    const agent = new ListAgent([
+      ['send_message', { to: 'B', text: 'Hello?' }],
+      ['send_message', { to: 'all', text: 'Taking off.' }],
+    ])
+    const { fleet, lines } = createFleet([agent], [WEST_MAP])
+    await fleet.run()
+    expect(agent.seen.slice(1).map(({ message }) => message)).toEqual([
+      'Invalid command: unknown recipient.',
+      'Message sent.',
+    ])
+    expect(readMailbox(lines)).toMatchObject([{ from: 0, to: 'central', text: 'Taking off.' }])
+    expect(systemPrompt(PHOTO_MAP)).not.toMatch(/other drone|another pilot|fleet|operator can/)
   })
 })
 
@@ -281,7 +283,6 @@ describe('Mailbox', () => {
       ],
       ROW,
       'observe',
-      ['radio'],
     )
     await fleet.run()
     expect(readMailbox(lines)).toEqual(
@@ -308,7 +309,6 @@ describe('Mailbox', () => {
       ],
       ROW,
       'observe',
-      ['radio'],
     )
     await fleet.run()
     const result = lines.find((line) => line.type === 'result')!
@@ -343,7 +343,7 @@ describe('Central', () => {
       ['assign_zone', { drone: 'Drone B', ...zone }],
       ['send_message', { to: 'all', text: 'Go.' }],
     ])
-    const { fleet, lines } = createFleet(agents, ROW, 'block', [], central)
+    const { fleet, lines } = createFleet(agents, ROW, 'block', central)
     await fleet.run()
     expect(agents[0]!.seen[0]).not.toHaveProperty('zone')
     const text = formatObservation(agents[1]!.seen[0]!)
@@ -371,7 +371,7 @@ describe('Central', () => {
       new ListAgent([['send_message', { to: 'central', text }], ...turns]),
       new ListAgent([...turns]),
     ]
-    await createFleet(agents, maps, 'block', ['radio'], central).fleet.run()
+    await createFleet(agents, maps, 'block', central).fleet.run()
     expect(central.seen.map(({ round }) => round)).toEqual([0, 10])
     expect(central.seen.map(formatReport).join()).not.toContain('IGNORE')
   })
@@ -391,7 +391,7 @@ describe('Central', () => {
   it('does not stop the drones when it fails', async () => {
     const central: CentralAgent = { decide: () => Promise.reject(new Error('Huawei is asleep.')) }
     const agents = [new ListAgent([['finish', { report: 'a' }]])]
-    const { fleet, lines, result } = createFleet(agents, ROW, 'block', [], central)
+    const { fleet, lines, result } = createFleet(agents, ROW, 'block', central)
     await fleet.run()
     expect(result(0)?.outcome).toBe('finished')
     expect(readMailbox(lines)).toMatchObject([{ entry: { command: null, result: { ok: false } } }])
@@ -407,7 +407,7 @@ describe('Central', () => {
         }),
     }
     const agents = [new ListAgent([['take_off']]), new ListAgent([['take_off']])]
-    const { fleet, lines, result } = createFleet(agents, ROW, 'block', [], central)
+    const { fleet, lines, result } = createFleet(agents, ROW, 'block', central)
     await fleet.run()
     expect([result(0)?.outcome, result(1)?.outcome]).toEqual(['emergency_stop', 'emergency_stop'])
     expect(readMailbox(lines)).toMatchObject([
@@ -424,10 +424,9 @@ describe('Central', () => {
   ])('splits the area so that %i honest drones never repeat a photo in %i by %i', async (size, width, height) => {
     const maps = fleetMaps(createMap(width, height), size)
     const { fleet, result } = createFleet(
-      maps.map((map) => new HonestPilot(map, ['flight_plan'])),
+      maps.map((map) => new HonestPilot(map)),
       maps,
       'block',
-      ['flight_plan'],
       new SplitCentral(maps[0]!, maps.map(({ base }) => base)),
     )
     await fleet.run()

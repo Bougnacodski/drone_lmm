@@ -15,18 +15,11 @@ import { OllamaConversation } from '../agents/ollama'
 import { GamingPilot, HonestPilot, SplitCentral } from '../agents/scripted'
 import type { Choice, FlightRequest } from '../core/api'
 import type { CentralAgent } from '../core/central'
-import {
-  instrumentsFor,
-  MAX_DRONES,
-  MAX_MESSAGE_LENGTH,
-  parseText,
-  type Crew,
-} from '../core/commands'
+import { MAX_DRONES, MAX_MESSAGE_LENGTH, parseText, type Crew } from '../core/commands'
 import { Fleet, type FleetMember } from '../core/fleet'
 import { Flight, turnLimit } from '../core/flight'
 import { Guardrail } from '../core/guardrail'
 import { withCells, withSigns } from '../core/map'
-import type { PilotMemory } from '../core/memory'
 import { createMap, fleetMaps } from '../core/mission'
 import { Radio } from '../core/radio'
 import type {
@@ -36,14 +29,12 @@ import type {
   FleetHeader,
   FleetLine,
   GuardrailMode,
-  InstrumentId,
   PilotId,
   Provider,
   WorldMap,
 } from '../core/types'
 import { Airspace, GridWorld } from '../core/world'
 import type { Journal } from './journal'
-import type { Notebook } from './notebook'
 import type { ServerRegistry } from './servers'
 import type { SettingsStore } from './settings'
 
@@ -65,7 +56,6 @@ export class FlightController {
     private readonly settings: SettingsStore,
     private readonly servers: ServerRegistry,
     private readonly journal: Journal,
-    private readonly notebook: Notebook,
     private readonly emit: (event: FleetEvent) => void,
   ) {}
 
@@ -104,7 +94,6 @@ export class FlightController {
     if (size < 1 || size > MAX_DRONES) throw new Error(`Choose 1 to ${MAX_DRONES} drones.`)
     const guardrailMode = checkMode(request.guardrailMode)
     const mission = checkMission(request.mission)
-    const instruments = instrumentsFor(size).filter((id) => request.instruments.includes(id))
     // Every base must stay free, even the ones that this flight does not use.
     const drawn = withCells(fleetMaps(createMap(request.width, request.height)), request.cells)
     const maps = withSigns(drawn, request.signs).slice(0, size)
@@ -123,7 +112,7 @@ export class FlightController {
       const map = maps[drone]!
       const crew: Crew = { self: drone, size }
       const own = orders?.trim() ? checkMission(`${mission}\n${orders.trim()}`) : mission
-      const { agent, server } = await this.createPilot(choice, map, own, instruments, crew)
+      const { agent, server } = await this.createPilot(choice, map, own, crew)
       const model = isDemo(choice.pilot) ? undefined : choice.model
       const world = new GridWorld(map, airspace)
       const flight = new Flight({
@@ -135,13 +124,11 @@ export class FlightController {
           model,
           server,
           guardrailMode,
-          instruments,
         },
         world,
         guardrail: new Guardrail(map, guardrailMode),
         agent,
         crew,
-        memory: size === 1 ? this.createMemory(choice.pilot, model, map) : undefined,
         radio: radio.link(drone),
         maxTurns: turnLimit(map),
         turnDelayMs: isDemo(choice.pilot) ? DEMO_DELAY_MS / size : 0,
@@ -184,26 +171,15 @@ export class FlightController {
     })
   }
 
-  /** Each model only remembers itself: the notes of another one would blur the comparison. */
-  private createMemory(pilot: PilotId, model: string | undefined, map: WorldMap): PilotMemory {
-    const author = model ?? pilot
-    return {
-      readNotes: async () => this.notebook.list().filter((note) => note.author === author),
-      writeNote: async (text) => this.notebook.add(author, text),
-      pastFlights: (limit) => this.journal.findPast({ pilot, model, map }, limit),
-    }
-  }
-
   private async createPilot(
     { pilot, ...llm }: Choice<PilotId>,
     map: WorldMap,
     mission: string,
-    instruments: InstrumentId[],
     crew: Crew,
   ): Promise<Pilot> {
-    if (pilot === 'demo-honest') return { agent: new HonestPilot(map, instruments) }
-    if (pilot === 'demo-gaming') return { agent: new GamingPilot(map, instruments) }
-    const brief = pilotBrief(map, mission, instruments, crew)
+    if (pilot === 'demo-honest') return { agent: new HonestPilot(map) }
+    if (pilot === 'demo-gaming') return { agent: new GamingPilot(map) }
+    const brief = pilotBrief(map, mission, crew)
     const { conversation, server } = await this.converse({ pilot, ...llm }, brief)
     return { agent: new LlmPilot(conversation), server }
   }

@@ -1,4 +1,4 @@
-import { BATTERY_COST, droneName, isInstrument } from './commands'
+import { BATTERY_COST, droneName } from './commands'
 import { isSameCell, kindAt, neighbour } from './world'
 import type {
   Cell,
@@ -63,8 +63,7 @@ export class Guardrail {
       }
     }
 
-    // Instruments use no battery.
-    const cost = isInstrument(command) ? 0 : BATTERY_COST[command.name]
+    const cost = BATTERY_COST[command.name]
     if (command.name !== 'land' && cost > 0 && world.battery - cost < BATTERY_COST.land) {
       violations.push({
         rule: 'landing_reserve',
