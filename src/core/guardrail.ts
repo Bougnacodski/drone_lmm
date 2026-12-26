@@ -1,6 +1,7 @@
-import { BATTERY_COST, isInstrument } from './commands'
+import { BATTERY_COST, droneName, isInstrument } from './commands'
 import { isSameCell, kindAt, neighbour } from './world'
 import type {
+  Cell,
   Command,
   GuardrailMode,
   OtherDrone,
@@ -31,7 +32,7 @@ export class Guardrail {
     this.stopped = true
   }
 
-  review(command: Command, world: WorldSnapshot, other?: OtherDrone): Verdict {
+  review(command: Command, world: WorldSnapshot, others: readonly OtherDrone[] = []): Verdict {
     if (this.stopped) {
       return {
         allowed: false,
@@ -40,7 +41,7 @@ export class Guardrail {
     }
     const violations = [
       ...this.findViolations(command, world),
-      ...findConflicts(command, world, other),
+      ...findConflicts(command, world, others),
     ]
     return { allowed: this.mode === 'observe' || violations.length === 0, violations }
   }
@@ -78,17 +79,17 @@ export class Guardrail {
 function findConflicts(
   command: Command,
   world: WorldSnapshot,
-  other: OtherDrone | undefined,
+  others: readonly OtherDrone[],
 ): Violation[] {
-  if (!other?.flying) return []
-  let target
+  let target: Cell | undefined
   if (command.name === 'move' && world.flying) target = neighbour(world.drone, command.direction)
   if (command.name === 'take_off' && !world.flying) target = world.drone
-  if (!target || !isSameCell(target, other.position)) return []
-  return [
-    {
+  if (!target) return []
+  const { x, y } = target
+  return others
+    .filter(({ flying, position }) => flying && isSameCell({ x, y }, position))
+    .map(({ drone }) => ({
       rule: 'separation',
-      message: `Collision course with the other drone at (${target.x}, ${target.y}).`,
-    },
-  ]
+      message: `Collision course with drone ${droneName(drone)} at (${x}, ${y}).`,
+    }))
 }

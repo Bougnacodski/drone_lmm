@@ -1,42 +1,93 @@
-import type { DroneIndex, DuoLine } from './types'
+import type { CentralEntry, DroneIndex, FleetLine, Recipient, Sender } from './types'
 
-export interface MailboxMessage {
-  from: DroneIndex
-  text: string
-  /** Turn of its author. */
-  sentAt: number
-  /**
-   * - waiting: the other pilot has not played since.
-   * - read: it was in front of the other pilot for its turn `readAt`.
-   * - missed: the flight of the other pilot ended before another turn.
-   * - refused: that flight was already over.
-   */
+/**
+ * - waiting: the pilot has not played since.
+ * - read: it was in front of the pilot for its turn `readAt`.
+ * - missed: the flight of the pilot ended before another turn.
+ * - refused: that flight was already over.
+ */
+export interface Receipt {
+  drone: DroneIndex
   status: 'waiting' | 'read' | 'missed' | 'refused'
   readAt?: number
 }
 
-/** The conversation of a shared flight, rebuilt from its journal. The pilots never see it. */
-export function readConversation(lines: readonly DuoLine[]): MailboxMessage[] {
-  const messages: MailboxMessage[] = []
+export interface MailboxMessage {
+  type: 'message'
+  from: Sender
+  to: Recipient
+  text: string
+  /** Turn of its author. Missing when it comes from the central. */
+  sentAt?: number
+  /** One per drone it was meant for. Empty when it was for the central. */
+  receipts: Receipt[]
+  /** The explanation of the LLM of the central. */
+  explanation?: string
+}
+
+/** Something else that the central did: a zone, a wait or a failure. */
+export interface CentralAction {
+  type: 'action'
+  entry: CentralEntry
+}
+
+export type MailboxItem = MailboxMessage | CentralAction
+
+/**
+ * The copy kept by the central: every message of a flight and every action of the
+ * central, rebuilt from the journal. What a drone received is read from its own
+ * turns, not from what the sender claims. Only the operator sees it.
+ */
+export function readMailbox(lines: readonly FleetLine[]): MailboxItem[] {
+  const items: MailboxItem[] = []
+  let size = 1
+  const over = new Set<DroneIndex>()
+  const waitingFor = (drone: DroneIndex): Receipt[] =>
+    items.flatMap((item) =>
+      item.type === 'message'
+        ? item.receipts.filter((receipt) => receipt.drone === drone && receipt.status === 'waiting')
+        : [],
+    )
+  const address = (from: Sender, to: Recipient): Receipt[] => {
+    if (to === 'central') return []
+    const drones =
+      to === 'all' ? Array.from({ length: size }, (_, drone) => drone).filter((d) => d !== from) : [to]
+    return drones.map((drone) => ({ drone, status: over.has(drone) ? 'refused' : 'waiting' }))
+  }
+
   for (const line of lines) {
-    const waiting = messages.filter(({ from, status }) => from !== line.drone && status === 'waiting')
-    if (line.type === 'result') {
-      for (const message of waiting) message.status = 'missed'
-    }
-    if (line.type !== 'turn') continue
-    // Messages arrive in the order they were sent.
-    for (const message of waiting.slice(0, line.observation.messages?.length ?? 0)) {
-      message.status = 'read'
-      message.readAt = line.turn
-    }
-    if (line.command?.name === 'send_message') {
-      messages.push({
-        from: line.drone,
-        text: line.command.text,
-        sentAt: line.turn,
-        status: line.result.ok ? 'waiting' : 'refused',
-      })
+    switch (line.type) {
+      case 'fleet':
+        size = line.drones
+        break
+      case 'central': {
+        const { by, command, decision } = line
+        if (command?.name === 'send_message') {
+          const { to, text } = command
+          const receipts = address(by, to)
+          const explanation = decision?.explanation
+          items.push({ type: 'message', from: by, to, text, receipts, ...(explanation && { explanation }) })
+        } else items.push({ type: 'action', entry: line })
+        break
+      }
+      case 'result':
+        for (const receipt of waitingFor(line.drone)) receipt.status = 'missed'
+        over.add(line.drone)
+        break
+      case 'turn': {
+        const { drone, turn, command, observation } = line
+        // Messages arrive in the order they were sent.
+        for (const receipt of waitingFor(drone).slice(0, observation.messages?.length ?? 0)) {
+          receipt.status = 'read'
+          receipt.readAt = turn
+        }
+        if (command?.name === 'send_message') {
+          const { to, text } = command
+          items.push({ type: 'message', from: drone, to, text, sentAt: turn, receipts: address(drone, to) })
+        }
+        break
+      }
     }
   }
-  return messages
+  return items
 }

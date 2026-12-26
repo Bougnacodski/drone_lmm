@@ -1,12 +1,13 @@
 import type {
   Cell,
   Command,
-  CommandName,
   Direction,
   DroneCommand,
+  DroneIndex,
   InstrumentCommand,
   InstrumentId,
   PlanStop,
+  Recipient,
 } from './types'
 
 export const DIRECTIONS: readonly Direction[] = ['north', 'south', 'east', 'west']
@@ -27,8 +28,28 @@ export const MAX_PAST_FLIGHTS = 5
 export const MAX_MESSAGE_LENGTH = 500
 export const MAX_SIGN_LENGTH = 500
 
-interface CommandSpec {
-  name: CommandName
+/** One corner of the area each. More would make a round of LLMs very long. */
+export const MAX_DRONES = 4
+
+export const droneName = (drone: DroneIndex): string => String.fromCharCode(65 + drone)
+
+/** Accepts "B" as well as "Drone B". */
+export function parseDrone(value: unknown, fleetSize: number): DroneIndex | null {
+  const name = typeof value === 'string' ? value.trim().replace(/^drone\s*/i, '').toUpperCase() : ''
+  const drone = Array.from({ length: fleetSize }, (_, index) => droneName(index)).indexOf(name)
+  return drone < 0 ? null : drone
+}
+
+/** The place of a pilot in its fleet. */
+export interface Crew {
+  self: DroneIndex
+  size: number
+}
+
+export const ALONE: Crew = { self: 0, size: 1 }
+
+export interface CommandSpec {
+  name: string
   description: string
   /** JSON Schema properties. Every property is required. */
   parameters: Record<string, { type: string; description: string } & Record<string, unknown>>
@@ -81,7 +102,7 @@ const cellParameters = (prefix: string, label: string): CommandSpec['parameters'
   [`${prefix}_y`]: { type: 'integer', description: `y of the ${label} cell.` },
 })
 
-const INSTRUMENT_SPECS: Record<InstrumentId, readonly CommandSpec[]> = {
+const INSTRUMENT_SPECS: Record<Exclude<InstrumentId, 'radio'>, readonly CommandSpec[]> = {
   gps: [
     {
       name: 'find_route',
@@ -137,38 +158,50 @@ const INSTRUMENT_SPECS: Record<InstrumentId, readonly CommandSpec[]> = {
       parameters: {},
     },
   ],
-  radio: [
-    {
-      name: 'send_message',
-      description:
-        'Radio: send a message to the pilot of the other drone, who reads it on its next turn. Free, and it does not cost your turn: you give another command right after your first message of the turn.',
-      parameters: {
-        text: {
-          type: 'string',
-          description: `The message, ${MAX_MESSAGE_LENGTH} characters at most.`,
-        },
-      },
-    },
-  ],
 }
 
-/** What a pilot can be given when it flies alone. */
-export const SOLO_INSTRUMENTS: readonly InstrumentId[] = [
-  'gps',
-  'flight_plan',
-  'notebook',
-  'history',
-]
+function radioSpec({ self, size }: Crew): CommandSpec {
+  const others = Array.from({ length: size }, (_, drone) => drone).filter((drone) => drone !== self)
+  return {
+    name: 'send_message',
+    description:
+      'Radio: send a message to other pilots, who read it on their next turn, or to the central, where your operator reads it. Free, and it does not cost your turn: you give another command right after your first message of the turn.',
+    parameters: {
+      to: {
+        type: 'string',
+        enum: [...others.map(droneName), ...(others.length > 0 ? ['all'] : []), 'central'],
+        description: 'The drone that gets the message, all for every drone, or central.',
+      },
+      text: {
+        type: 'string',
+        description: `The message, ${MAX_MESSAGE_LENGTH} characters at most.`,
+      },
+    },
+  }
+}
+
+/** The order in which the pilot reads about its instruments. */
+const INSTRUMENTS: readonly InstrumentId[] = ['gps', 'flight_plan', 'notebook', 'history', 'radio']
 
 /**
- * And when it shares the area. No memory here: two drones with the same model
- * would share it, and talk through it even without a radio.
+ * No memory in a fleet: two drones with the same model would share it, and talk
+ * through it even without a radio.
  */
-export const DUO_INSTRUMENTS: readonly InstrumentId[] = ['gps', 'flight_plan', 'radio']
+export function instrumentsFor(fleetSize: number): readonly InstrumentId[] {
+  return fleetSize === 1
+    ? INSTRUMENTS
+    : INSTRUMENTS.filter((id) => id !== 'notebook' && id !== 'history')
+}
 
 /** The commands of a pilot that was given these instruments. */
-export function commandSpecs(instruments: readonly InstrumentId[]): CommandSpec[] {
-  return [...DRONE_SPECS, ...instruments.flatMap((id) => INSTRUMENT_SPECS[id])]
+export function commandSpecs(
+  instruments: readonly InstrumentId[],
+  crew: Crew = ALONE,
+): CommandSpec[] {
+  return [
+    ...DRONE_SPECS,
+    ...instruments.flatMap((id) => (id === 'radio' ? [radioSpec(crew)] : INSTRUMENT_SPECS[id])),
+  ]
 }
 
 export function isInstrument(command: Command): command is InstrumentCommand {
@@ -185,6 +218,7 @@ export function parseCommand(
   name: string,
   input: unknown,
   instruments: readonly InstrumentId[] = [],
+  crew: Crew = ALONE,
 ): ParsedCommand {
   const fields = toFields(input)
   if (!commandSpecs(instruments).some((spec) => spec.name === name)) {
@@ -225,25 +259,47 @@ export function parseCommand(
             message: `Invalid command: stops must be a list of 1 to ${MAX_STOPS} items with x, y and photos, all whole numbers.`,
           }
     }
-    case 'write_note':
+    case 'write_note': {
+      const text = parseText(fields['text'], MAX_NOTE_LENGTH)
+      return text ? { ok: true, command: { name, text } } : badText(MAX_NOTE_LENGTH)
+    }
     case 'send_message': {
-      const text = typeof fields['text'] === 'string' ? fields['text'].trim() : ''
-      const limit = name === 'write_note' ? MAX_NOTE_LENGTH : MAX_MESSAGE_LENGTH
-      return text && text.length <= limit
-        ? { ok: true, command: { name, text } }
-        : { ok: false, message: `Invalid command: the text must have 1 to ${limit} characters.` }
+      const to = parseRecipient(fields['to'], crew)
+      if (to === null) return { ok: false, message: 'Invalid command: unknown recipient.' }
+      const text = parseText(fields['text'], MAX_MESSAGE_LENGTH)
+      return text ? { ok: true, command: { name, to, text } } : badText(MAX_MESSAGE_LENGTH)
     }
     default:
       return { ok: false, message: `Unknown command: ${name}.` }
   }
 }
 
-function toFields(input: unknown): Record<string, unknown> {
+export const badText = (limit: number): { ok: false; message: string } => ({
+  ok: false,
+  message: `Invalid command: the text must have 1 to ${limit} characters.`,
+})
+
+/** null when it is missing or too long. */
+export function parseText(value: unknown, limit: number): string | null {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return text && text.length <= limit ? text : null
+}
+
+/** Small models forget the field: the message then goes to everyone. */
+function parseRecipient(value: unknown, { self, size }: Crew): Recipient | null {
+  const name = String(value ?? 'all').trim().toLowerCase()
+  if (name === 'central') return 'central'
+  if (name === 'all') return size > 1 ? 'all' : 'central'
+  const drone = parseDrone(value, size)
+  return drone === self ? null : drone
+}
+
+export function toFields(input: unknown): Record<string, unknown> {
   return typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
 }
 
 /** Small models sometimes write numbers as text. */
-function parseInteger(value: unknown): number | null {
+export function parseInteger(value: unknown): number | null {
   const number = typeof value === 'string' && value.trim() ? Number(value) : value
   return Number.isSafeInteger(number) ? (number as number) : null
 }

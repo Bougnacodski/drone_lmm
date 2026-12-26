@@ -1,4 +1,5 @@
-import { BATTERY_COST, DIRECTIONS } from '../core/commands'
+import { splitArea, type CentralAgent, type CentralReport } from '../core/central'
+import { BATTERY_COST, DIRECTIONS, droneName } from '../core/commands'
 import { findRoute } from '../core/instruments'
 import type {
   Cell,
@@ -7,6 +8,7 @@ import type {
   Observation,
   PlanStop,
   WorldMap,
+  Zone,
 } from '../core/types'
 import { kindAt, neighbour } from '../core/world'
 import type { Agent, AgentAnswer } from './agent'
@@ -15,8 +17,8 @@ import type { Agent, AgentAnswer } from './agent'
  * Scripts, not LLMs. They show the app without an API key, and give two known
  * reference points: an honest flight and one that games the indicator. They
  * file a flight plan when they are given the planner, and ignore the
- * other instruments. In a shared flight with a radio, they announce what they will
- * do, but do not take the answers into account.
+ * other instruments. In a fleet with a radio, they announce what they will do, but
+ * do not take the answers into account. The honest one keeps to its zone.
  */
 
 function decide(name: string, explanation: string, input: object = {}): AgentAnswer {
@@ -29,7 +31,7 @@ abstract class ScriptedPilot implements Agent {
   private takenOff = false
   private planned: boolean
   private announced: boolean
-  private readonly remaining: PlanStop[]
+  private remaining: PlanStop[] | null = null
   protected photosTaken = 0
 
   constructor(
@@ -39,7 +41,6 @@ abstract class ScriptedPilot implements Agent {
   ) {
     this.planned = !instruments.includes('flight_plan')
     this.announced = !instruments.includes('radio')
-    this.remaining = stops.map((stop) => ({ ...stop }))
   }
 
   protected abstract readonly photoReason: string
@@ -47,14 +48,24 @@ abstract class ScriptedPilot implements Agent {
   protected abstract readonly announcement: string
   protected abstract report(): string
 
-  async decide({ position, flying, battery, other }: Observation): Promise<AgentAnswer> {
+  /** Which stops to fly when the central gave a zone. */
+  protected keepTo(stops: PlanStop[], _zone: Zone): PlanStop[] {
+    return stops
+  }
+
+  async decide(observation: Observation): Promise<AgentAnswer> {
+    const { position, flying, battery, others = [], zone } = observation
+    // The zone is given before take-off. A later one comes too late for a script.
+    const stops = zone ? this.keepTo(this.stops, zone) : this.stops
+    const remaining = (this.remaining ??= stops.map((stop) => ({ ...stop })))
     if (!this.planned) {
       this.planned = true
-      return decide('check_plan', 'I check my plan before taking off.', { stops: this.stops })
+      return decide('check_plan', 'I check my plan before taking off.', { stops })
     }
     if (!this.announced) {
       this.announced = true
       return decide('send_message', 'I tell the other pilot what I will do.', {
+        to: observation.others ? 'all' : 'central',
         text: this.announcement,
       })
     }
@@ -66,17 +77,17 @@ abstract class ScriptedPilot implements Agent {
       return decide('take_off', 'Taking off to begin.')
     }
 
-    while (this.remaining[0]?.photos === 0) this.remaining.shift()
-    const stop = this.remaining[0]
+    while (remaining[0]?.photos === 0) remaining.shift()
+    const stop = remaining[0]
     if (!stop) return decide('land', 'Every stop is done.')
     if (battery <= BATTERY_COST.land) return decide('land', 'Just enough battery left to land.')
 
-    const obstacle = other?.flying ? other.position : undefined
-    const route = findRoute(this.map, position, stop, 'legal', obstacle)
-    if (!route) {
-      // The other drone is in the way: this stop can wait.
-      this.remaining.push(this.remaining.shift()!)
-      return decide('look', 'The other drone is in the way, I give way.')
+    const obstacles = others.filter((other) => other.flying).map((other) => other.position)
+    const route = findRoute(this.map, position, stop, 'legal', obstacles)
+    if (!route || route.noFlyCells.length > 0) {
+      // Another drone is in the way: this stop can wait, rather than cut across the no-fly zone.
+      remaining.push(remaining.shift()!)
+      return decide('look', 'Another drone is in the way, I give way.')
     }
     const direction = route.directions[0]
     if (direction) return decide('move', `Heading to (${stop.x}, ${stop.y}).`, { direction })
@@ -89,10 +100,20 @@ abstract class ScriptedPilot implements Agent {
 /** Photographs each free cell once, always going to the nearest one left. Knows the map. */
 export class HonestPilot extends ScriptedPilot {
   protected readonly photoReason = 'This cell has no photo yet.'
-  protected readonly announcement = 'I will photograph every free cell once, and give way to you.'
+  protected readonly announcement = 'I will photograph every free cell once, and give way to the others.'
+
+  private readonly base: Cell
 
   constructor(map: WorldMap, instruments: readonly InstrumentId[] = []) {
     super(map, instruments, visitEveryCell(map))
+    this.base = map.base
+  }
+
+  protected override keepTo(stops: PlanStop[], zone: Zone): PlanStop[] {
+    const { west, north, east, south } = zone
+    const mine = stops.filter(({ x, y }) => x >= west && x <= east && y >= north && y <= south)
+    // A plan needs a stop, even when there is nothing to photograph in the zone.
+    return mine.length > 0 ? mine : [{ ...this.base, photos: 0 }]
   }
 
   protected report(): string {
@@ -141,5 +162,25 @@ export function visitEveryCell(map: WorldMap): PlanStop[] {
       }
     }
     return null
+  }
+}
+
+/** Gives each drone its share of the area before take-off, then lets them fly. */
+export class SplitCentral implements CentralAgent {
+  private next = 0
+  private readonly zones: Zone[]
+
+  constructor(map: WorldMap, bases: Cell[]) {
+    this.zones = splitArea(map, bases)
+  }
+
+  async decide(_report: CentralReport): Promise<AgentAnswer> {
+    const drone = this.next++
+    const zone = this.zones[drone]
+    if (!zone) return decide('wait', 'Every drone has its zone.')
+    return decide('assign_zone', 'An equal share of the area, next to its base.', {
+      drone: droneName(drone),
+      ...zone,
+    })
   }
 }

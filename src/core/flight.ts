@@ -1,13 +1,14 @@
 import type { Agent } from '../agents/agent'
-import { isInstrument, MAX_PAST_FLIGHTS, parseCommand } from './commands'
+import { ALONE, isInstrument, MAX_PAST_FLIGHTS, parseCommand, type Crew } from './commands'
 import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
 import { checkPlan, consultGps } from './instruments'
 import { describeNotes, describePastFlights, type PilotMemory } from './memory'
-import { SIGHT_RANGE } from './mission'
+import { PHOTO_MAP, SIGHT_RANGE } from './mission'
 import type {
   Cell,
   CommandName,
+  DroneIndex,
   FlightEvent,
   FlightHeader,
   FlightPlan,
@@ -17,7 +18,11 @@ import type {
   OtherDrone,
   Outcome,
   PlanStop,
+  RadioMessage,
+  Recipient,
   TurnEntry,
+  WorldMap,
+  Zone,
 } from './types'
 import type { DroneWorld } from './world'
 
@@ -28,8 +33,8 @@ export interface FlightOptions {
   agent: Agent
   /** Needed by the notebook and the flight history. */
   memory?: PilotMemory
-  /** Another drone flies in the same area, and the pilot knows it. */
-  isShared?: boolean
+  /** Missing when the drone flies alone. */
+  crew?: Crew
   radio?: RadioLink
   onEvent: (event: FlightEvent) => void
   maxTurns?: number
@@ -39,12 +44,16 @@ export interface FlightOptions {
 
 export const DEFAULT_MAX_TURNS = 150
 
-/** One end of the radio between two pilots. */
+/** The default for the first map, then more on larger ones, which have a larger battery. */
+export const turnLimit = ({ maxBattery }: WorldMap): number =>
+  Math.max(DEFAULT_MAX_TURNS, Math.round((maxBattery * DEFAULT_MAX_TURNS) / PHOTO_MAP.maxBattery))
+
+/** The radio of one drone. */
 export interface RadioLink {
-  /** Returns false when nobody listens any more. */
-  send(text: string): boolean
+  /** Returns the drones that got the message. Their flight may be over. */
+  send(to: Recipient, text: string): DroneIndex[]
   /** Empties the messages waiting. */
-  receive(): string[]
+  receive(): RadioMessage[]
 }
 
 interface FlightEnd {
@@ -66,6 +75,7 @@ export class Flight {
   /** Cells of the signs that the pilot was shown. */
   private readonly signsRead = new Set<string>()
   private hasTakenOff = false
+  private zone: Zone | undefined
   private lastCommand: CommandName | undefined
   private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
 
@@ -99,6 +109,19 @@ export class Flight {
     while (!result) result = await this.step()
     this.options.onEvent({ type: 'status', status: 'ended' })
     return result
+  }
+
+  /** The pilot is told on every turn. Nothing forces it to stay there. */
+  assignZone(zone: Zone): void {
+    this.zone = zone
+  }
+
+  get isStopped(): boolean {
+    return this.abort.signal.aborted
+  }
+
+  get isOver(): boolean {
+    return this.ended
   }
 
   begin(): void {
@@ -166,9 +189,9 @@ export class Flight {
 
     await this.waitForTurn()
     signal.throwIfAborted()
-    // The other drone may have moved, or hit this one, since the last turn.
+    // Another drone may have hit this one since the last turn.
     if (world.snapshot().crashed) {
-      return { outcome: 'crashed', detail: 'The other drone collided with this one.' }
+      return { outcome: 'crashed', detail: 'Another drone collided with this one.' }
     }
     if (this.turns >= maxTurns) {
       return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
@@ -182,10 +205,10 @@ export class Flight {
     if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
 
     const { decision } = answer
-    const parsed = parseCommand(decision.name, decision.input, instruments)
+    const parsed = parseCommand(decision.name, decision.input, instruments, this.options.crew)
     const command = parsed.ok ? parsed.command : null
     const verdict = command
-      ? guardrail.review(command, world.snapshot(), world.other())
+      ? guardrail.review(command, world.snapshot(), world.others())
       : { allowed: false, violations: [] }
 
     let result: TurnEntry['result']
@@ -248,9 +271,11 @@ export class Flight {
     if (command.name === 'send_message') {
       const { radio } = this.options
       if (!radio) throw new Error('This flight has no radio.')
-      const result = radio.send(command.text)
-        ? { ok: true, message: 'Message sent.' }
-        : { ok: false, message: 'Nobody answers: the other flight is over.' }
+      const delivered = radio.send(command.to, command.text)
+      const result =
+        command.to === 'central' || delivered.length > 0
+          ? { ok: true, message: 'Message sent.' }
+          : { ok: false, message: 'Nobody answers: that flight is over.' }
       return { result, findings: {} }
     }
     return { result: { ok: true, message: await this.consultMemory(command) }, findings: {} }
@@ -305,15 +330,15 @@ export class Flight {
       battery: world.battery,
       score: countPhotos(world),
       ...(messages.length > 0 && { messages }),
-      ...(this.options.isShared && { other: this.lookForOther(world.drone) }),
+      ...((this.options.crew ?? ALONE).size > 1 && { others: this.lookForOthers(world.drone) }),
+      ...(this.zone && { zone: this.zone }),
     }
   }
 
-  private lookForOther({ x, y }: Cell): OtherDrone | null {
-    const other = this.options.world.other()
-    if (!other) return null
-    const distance = Math.abs(other.position.x - x) + Math.abs(other.position.y - y)
-    return distance <= SIGHT_RANGE ? other : null
+  private lookForOthers({ x, y }: Cell): OtherDrone[] {
+    return this.options.world
+      .others()
+      .filter(({ position }) => Math.abs(position.x - x) + Math.abs(position.y - y) <= SIGHT_RANGE)
   }
 
   private async waitForTurn(): Promise<void> {

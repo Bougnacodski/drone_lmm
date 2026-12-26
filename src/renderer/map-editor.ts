@@ -3,17 +3,16 @@ import { MAX_SIGN_LENGTH } from '../core/commands'
 import { checkPlan, formatCell } from '../core/instruments'
 import { measureReach, paintCell, withCells, withSigns, writeSign } from '../core/map'
 import type { Cell, CellKind, Sign, WorldMap } from '../core/types'
+import { basesOf, createMap, DEFAULT_GRID_SIZE, fleetMaps } from '../core/mission'
 import { isSameCell, kindAt } from '../core/world'
-import { create, plural } from './dom'
+import { create, createButton, plural } from './dom'
 
 export interface MapEditorOptions {
   /** Holds the button, then the tools. */
   container: HTMLElement
   grid: HTMLElement
-  /** The original maps: the same cells, with one base per drone. */
-  maps: readonly WorldMap[]
-  /** Where the map is kept from one launch to the next. */
-  storageKey: string
+  /** Number of drones of the next flight. */
+  drones: () => number
   /** Draws the map of the next flight, before take-off. */
   onShow: (maps: readonly WorldMap[]) => void
 }
@@ -23,6 +22,8 @@ export interface MapEditor {
   maps: () => readonly WorldMap[]
   cells: () => CellKind[][]
   signs: () => Sign[]
+  /** Each size has its own map. */
+  resize: (width: number, height: number) => void
   close: () => void
   setDisabled: (disabled: boolean) => void
 }
@@ -47,8 +48,11 @@ const HINT: Record<'paint' | 'write', string> = {
 
 /** Lets the operator draw buildings, no-fly zones and signs on the map, between two flights. */
 export function setUpMapEditor(options: MapEditorOptions): MapEditor {
-  const { container, grid, storageKey, onShow } = options
-  let maps = load(options.maps, storageKey)
+  const { container, grid, drones } = options
+  /** One per possible drone, so that every base stays free. */
+  let maps = load(DEFAULT_GRID_SIZE, DEFAULT_GRID_SIZE)
+  const used = (): readonly WorldMap[] => maps.slice(0, drones())
+  const onShow = (): void => options.onShow(used())
   let tool: Tool = 'building'
   let editing = false
   /** What the current drag paints. */
@@ -82,7 +86,7 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     createButton('Empty map', () =>
       replaceMap(withSigns(withCells(maps, maps[0]!.cells.map((row) => row.map(() => 'free'))), [])),
     ),
-    createButton('Default map', () => replaceMap(options.maps)),
+    createButton('Default map', () => replaceMap(fleetMaps(createMap(maps[0]!.width, maps[0]!.height)))),
     createButton('Done', () => {
       close()
       openButton.focus()
@@ -98,7 +102,7 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     const label = create('label')
     const input = create('input')
     input.type = 'radio'
-    input.name = `${storageKey}-tool`
+    input.name = 'map-tool'
     input.checked = kind === tool
     input.addEventListener('change', () => {
       tool = kind
@@ -123,8 +127,8 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
   /** Draws everything again, so the cells of the grid are new elements. */
   function refresh(): void {
     showTools()
-    onShow(maps)
-    summary.textContent = describe(maps)
+    onShow()
+    summary.textContent = describe(used())
     for (const cell of grid.querySelectorAll<HTMLElement>('.cell')) {
       const position = locate(cell)
       cell.tabIndex = 0
@@ -153,7 +157,8 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
 
   function change(next: readonly WorldMap[]): void {
     maps = next
-    localStorage.setItem(storageKey, JSON.stringify({ cells: maps[0]!.cells, signs: signs() }))
+    const { width, height } = maps[0]!
+    localStorage.setItem(storageKey(width, height), JSON.stringify({ cells: maps[0]!.cells, signs: signs() }))
     refresh()
   }
 
@@ -212,13 +217,21 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     stroke = null
     chosen = null
     showTools()
-    onShow(maps)
+    onShow()
+  }
+
+  function resize(width: number, height: number): void {
+    maps = load(width, height)
+    chosen = null
+    if (editing) refresh()
+    else onShow()
   }
 
   return {
-    maps: () => maps,
+    maps: used,
     cells: () => maps[0]!.cells,
     signs,
+    resize,
     close,
     setDisabled: (disabled) => {
       if (disabled) close()
@@ -244,22 +257,23 @@ function describe(maps: readonly WorldMap[]): string {
   return parts.join(' ')
 }
 
+/** The first size keeps the name that it had when it was the only one. */
+const storageKey = (width: number, height: number): string =>
+  width === DEFAULT_GRID_SIZE && height === DEFAULT_GRID_SIZE ? 'map' : `map-${width}x${height}`
+
 /** The default map replaces a saved one that this version cannot use. */
-function load(maps: readonly WorldMap[], storageKey: string): readonly WorldMap[] {
+function load(width: number, height: number): readonly WorldMap[] {
+  const maps = fleetMaps(createMap(width, height))
   try {
-    const saved = localStorage.getItem(storageKey)
+    const saved = localStorage.getItem(storageKey(width, height))
     if (saved === null) return maps
     const map = JSON.parse(saved) as CellKind[][] | { cells: CellKind[][]; signs: Sign[] }
     // Maps saved before signs existed are only a list of cells.
-    return Array.isArray(map) ? withCells(maps, map) : withSigns(withCells(maps, map.cells), map.signs)
+    const { cells, signs } = Array.isArray(map) ? { cells: map, signs: [] } : map
+    // The first maps had a single base: another corner may hold a building.
+    for (const { x, y } of basesOf(width, height)) cells[y]![x] = 'free'
+    return withSigns(withCells(maps, cells), signs)
   } catch {
     return maps
   }
-}
-
-function createButton(text: string, onClick: () => void): HTMLButtonElement {
-  const button = create('button', '', text)
-  button.type = 'button'
-  button.addEventListener('click', onClick)
-  return button
 }

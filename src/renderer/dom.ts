@@ -17,6 +17,19 @@ export function create<K extends keyof HTMLElementTagNameMap>(
   return element
 }
 
+export function createOption(value: string, label = value): HTMLOptionElement {
+  const option = create('option', '', label)
+  option.value = value
+  return option
+}
+
+export function createButton(text: string, onClick: () => void): HTMLButtonElement {
+  const button = create('button', '', text)
+  button.type = 'button'
+  button.addEventListener('click', onClick)
+  return button
+}
+
 export function plural(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? '' : 's'}`
 }

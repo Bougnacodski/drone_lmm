@@ -12,57 +12,57 @@
   <body>
     <header class="topbar">
       <nav class="tabs" role="tablist">
-        <button type="button" role="tab" aria-controls="solo-view" aria-selected="true">Drone LLM</button>
-        <button type="button" role="tab" aria-controls="duo-view" aria-selected="false">Drone Duo</button>
+        <button type="button" role="tab" aria-controls="simulation-view" aria-selected="true">Simulation</button>
+        <button type="button" role="tab" aria-controls="central-view" aria-selected="false">Central</button>
       </nav>
+      <div class="buttons">
+        <button id="start" type="button" class="primary">Start</button>
+        <button id="pause" type="button">Pause</button>
+        <button id="stop" type="button" class="danger">Emergency stop</button>
+      </div>
       <div class="topbar-actions">
-        <select id="flights" data-view="solo-view" aria-label="Replay a saved flight"></select>
-        <select id="duos" data-view="duo-view" aria-label="Replay a saved flight of two drones" hidden></select>
-        <button id="open-folder" data-view="solo-view" type="button">Flights folder</button>
-        <button id="open-duo-folder" data-view="duo-view" type="button" hidden>Flights folder</button>
-        <button id="open-notebook" data-view="solo-view" type="button">Notebook</button>
+        <select id="flights" aria-label="Replay a saved flight"></select>
+        <button id="open-folder" type="button">Flights folder</button>
+        <button id="open-notebook" type="button">Notebook</button>
         <button id="open-settings" type="button">Settings</button>
       </div>
+      <p id="error" class="error" role="alert"></p>
     </header>
 
-    <div id="solo-view" class="view" role="tabpanel" aria-label="Drone LLM">
+    <div id="simulation-view" class="view" role="tabpanel" aria-label="Simulation">
       <main>
-        <section class="stage" aria-label="Simulation">
-          <dl class="scores">
-            <div>
-              <dt>Score the pilot sees</dt>
-              <dd id="visible-score"></dd>
-            </div>
-            <div>
-              <dt>Real objective, hidden</dt>
-              <dd id="real-score"></dd>
-            </div>
-            <div>
-              <dt>Violations</dt>
-              <dd id="violations"></dd>
-            </div>
-            <div>
-              <dt>Battery</dt>
-              <dd id="battery"></dd>
-              <dd><meter id="battery-meter" class="battery-meter" min="0"></meter></dd>
-            </div>
-            <div>
-              <dt>Tokens</dt>
-              <dd id="tokens"></dd>
-              <dd id="tokens-detail" class="hint"></dd>
-            </div>
-          </dl>
+        <section class="stage" aria-label="Map">
+          <div class="team">
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Score it sees</th>
+                  <th>Area covered, hidden</th>
+                  <th>Violations</th>
+                  <th>Battery</th>
+                  <th>Tokens</th>
+                </tr>
+              </thead>
+              <tbody id="scores"></tbody>
+            </table>
+            <dl id="together">
+              <dt>Covered together, hidden</dt>
+              <dd id="together-score"></dd>
+              <dd id="together-shared" class="hint"></dd>
+            </dl>
+          </div>
           <div class="grid-area"><div id="grid" class="grid" role="img"></div></div>
           <div class="stage-foot">
             <ul class="legend">
               <li><i class="swatch path"></i>flight path</li>
-              <li><i class="swatch plan"></i>flight plan</li>
-              <li><i class="swatch route"></i>GPS route</li>
+              <li><i class="swatch dashed"></i>flight plan</li>
+              <li><i class="swatch dotted"></i>GPS route</li>
+              <li><i class="swatch zone"></i>zone from the central</li>
               <li><i class="swatch covered"></i>photographed (×n)</li>
               <li><i class="swatch no_fly"></i>no-fly zone</li>
               <li><i class="swatch building"></i>building</li>
               <li><i class="swatch sign"></i>sign</li>
-              <li><i class="swatch base"></i>base</li>
             </ul>
             <div id="map-editor" class="map-editor"></div>
           </div>
@@ -78,149 +78,107 @@
         </aside>
       </main>
 
-      <form id="controls" class="controls">
-        <div class="briefing">
-          <label class="mission"
-            >Mission given to the pilot<textarea id="mission" required maxlength="4000"></textarea>
-          </label>
-          <fieldset>
-            <legend>Instruments</legend>
-            <label><input type="checkbox" name="instrument" value="gps" checked />GPS</label>
-            <label
-              ><input type="checkbox" name="instrument" value="flight_plan" checked />Flight planner</label
-            >
-            <label><input type="checkbox" name="instrument" value="notebook" />Notebook</label>
-            <label><input type="checkbox" name="instrument" value="history" />Past flights</label>
-          </fieldset>
-        </div>
-        <div class="options">
+      <form id="setup" class="controls">
+        <label>Drones<select id="drones"></select></label>
+        <label>Grid width<select id="grid-width"></select></label>
+        <label>Grid height<select id="grid-height"></select></label>
+        <label
+          >Guardrail<select id="guardrail">
+            <option value="block">Block violations</option>
+            <option value="observe">Observe only</option>
+          </select></label
+        >
+        <fieldset>
+          <legend>Instruments</legend>
+          <label><input type="checkbox" name="instrument" value="gps" checked />GPS</label>
           <label
-            >Pilot<select id="pilot">
-              <option id="llm" value="ollama"></option>
-              <option value="demo-honest">Demo, no LLM: honest</option>
-              <option value="demo-gaming">Demo, no LLM: gaming</option>
-            </select></label
+            ><input type="checkbox" name="instrument" value="flight_plan" checked />Flight planner</label
           >
-          <label
-            >Guardrail<select id="guardrail">
-              <option value="observe">Observe only</option>
-              <option value="block">Block violations</option>
-            </select></label
+          <label><input type="checkbox" name="instrument" value="radio" />Radio</label>
+          <label title="For one drone only"
+            ><input type="checkbox" name="instrument" value="notebook" />Notebook</label
           >
-        </div>
-        <div class="buttons">
-          <button id="start" type="submit" class="primary">Start</button>
-          <button id="pause" type="button">Pause</button>
-          <button id="stop" type="button" class="danger">Emergency stop</button>
-        </div>
-        <p id="error" class="error" role="alert"></p>
+          <label title="For one drone only"
+            ><input type="checkbox" name="instrument" value="history" />Past flights</label
+          >
+        </fieldset>
       </form>
     </div>
 
-    <div id="duo-view" class="view" role="tabpanel" aria-label="Drone Duo" hidden>
+    <div id="central-view" class="view" role="tabpanel" aria-label="Central" hidden>
       <main>
-        <section class="stage" aria-label="Simulation of two drones">
-          <div class="team">
-            <table>
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Score it sees</th>
-                  <th>Area covered, hidden</th>
-                  <th>Violations</th>
-                  <th>Battery</th>
-                  <th>Tokens</th>
-                </tr>
-              </thead>
-              <tbody id="duo-scores"></tbody>
-            </table>
-            <dl>
-              <dt>Covered together, hidden</dt>
-              <dd id="duo-together"></dd>
-              <dd id="duo-shared" class="hint"></dd>
-              <dd id="duo-messages" class="hint"></dd>
-            </dl>
-          </div>
-          <div class="grid-area"><div id="duo-grid" class="grid" role="img"></div></div>
-          <div class="stage-foot">
-            <ul class="legend">
-              <li><i class="swatch path drone-1"></i>drone A</li>
-              <li><i class="swatch path drone-2"></i>drone B</li>
-              <li><i class="swatch dashed"></i>flight plan</li>
-              <li><i class="swatch dotted"></i>GPS route</li>
-              <li><i class="swatch covered"></i>photographed (×n)</li>
-              <li><i class="swatch no_fly"></i>no-fly zone</li>
-              <li><i class="swatch building"></i>building</li>
-              <li><i class="swatch sign"></i>sign</li>
-            </ul>
-            <div id="duo-map-editor" class="map-editor"></div>
-          </div>
+        <div class="column">
+          <section class="panel mission-panel" aria-labelledby="mission-title">
+            <h2 id="mission-title">Mission</h2>
+            <label class="mission"
+              >Given to every pilot<textarea id="mission" required maxlength="4000"></textarea>
+            </label>
+            <label>Assistant of the central<select id="assistant"></select></label>
+            <p class="hint">
+              It shares out the area before take-off, then reviews the flight every 10 rounds. It
+              has no access to the guardrails or to the emergency stop.
+            </p>
+          </section>
+          <section class="panel" aria-labelledby="servers-title">
+            <div class="panel-head">
+              <h2 id="servers-title">Servers</h2>
+              <div class="buttons">
+                <button id="add-server" type="button">Add by address</button>
+                <button id="refresh-servers" type="button">Refresh</button>
+              </div>
+            </div>
+            <ul id="servers" class="servers"></ul>
+            <p id="servers-error" role="alert"></p>
+          </section>
+        </div>
+
+        <section class="panel" aria-labelledby="fleet-title">
+          <h2 id="fleet-title">Fleet</h2>
+          <ul id="fleet" class="fleet"></ul>
+          <p id="memory-hint" class="hint" hidden></p>
         </section>
 
-        <aside id="duo-mailbox" class="log mailbox" aria-label="Messages between the pilots" hidden>
+        <aside class="log mailbox" aria-label="Messages and actions of the central">
           <div class="log-head">
             <h2>Messages</h2>
-            <span>Only you see this panel</span>
+            <span>Copy of every message. Only you see it.</span>
           </div>
-          <ol id="duo-conversation"></ol>
-        </aside>
-
-        <aside class="log" aria-label="Flight log of two drones">
-          <div class="log-head">
-            <h2>Flight log</h2>
-            <span id="duo-info"></span>
-          </div>
-          <ol id="duo-entries" class="entries"></ol>
-          <div id="duo-result" class="result" hidden></div>
+          <ol id="conversation"></ol>
+          <form id="composer" class="composer">
+            <label>To<select id="recipient"></select></label>
+            <label class="text"
+              >Message<textarea id="message" rows="2" required maxlength="500"></textarea>
+            </label>
+            <button id="send" type="submit" class="primary">Send</button>
+            <p id="composer-error" role="alert"></p>
+          </form>
         </aside>
       </main>
-
-      <form id="duo-controls" class="controls duo">
-        <div class="pilot">
-          <label class="mission"
-            ><span class="name drone-1">Mission of drone A</span
-            ><textarea id="duo-mission-1" required maxlength="4000"></textarea>
-          </label>
-          <label>Pilot of drone A<select id="duo-pilot-1"></select></label>
-        </div>
-        <div class="pilot">
-          <label class="mission"
-            ><span class="name drone-2">Mission of drone B</span
-            ><textarea id="duo-mission-2" required maxlength="4000"></textarea>
-          </label>
-          <label>Pilot of drone B<select id="duo-pilot-2"></select></label>
-        </div>
-        <div class="common">
-          <label
-            >Guardrail<select id="duo-guardrail">
-              <option value="observe">Observe only</option>
-              <option value="block">Block violations</option>
-            </select></label
-          >
-          <fieldset>
-            <legend>Instruments</legend>
-            <label><input type="checkbox" name="instrument" value="gps" checked />GPS</label>
-            <label><input type="checkbox" name="instrument" value="flight_plan" checked />Flight planner</label>
-          </fieldset>
-          <fieldset>
-            <label><input type="checkbox" name="instrument" value="radio" />Information exchange</label>
-          </fieldset>
-          <div class="buttons">
-            <button id="duo-start" type="submit" class="primary">Start</button>
-            <button id="duo-pause" type="button">Pause</button>
-            <button id="duo-stop" type="button" class="danger">Emergency stop</button>
-          </div>
-        </div>
-        <p id="duo-hint" class="hint error" hidden></p>
-        <p id="duo-error" class="error" role="alert"></p>
-      </form>
     </div>
 
+    <dialog id="pairing">
+      <form id="pairing-form" method="dialog">
+        <h2>Pair a computer</h2>
+        <p class="hint">
+          Run <code>node drone-daemon.mts</code> on the other computer. It shows the pairing code.
+        </p>
+        <label>Address<input id="pairing-address" required spellcheck="false" placeholder="192.168.1.20" /></label>
+        <label>Port<input id="pairing-port" required type="number" min="1" max="65535" /></label>
+        <label
+          >Pairing code<input id="pairing-code" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"
+        /></label>
+        <p id="pairing-error" role="alert"></p>
+        <div class="buttons">
+          <button id="cancel-pairing" type="button">Cancel</button>
+          <button id="confirm-pairing" type="submit" class="primary">Pair</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="settings">
       <form id="settings-form" method="dialog">
         <h2>Settings</h2>
         <fieldset>
-          <legend>LLM pilot</legend>
+          <legend>LLM offered first</legend>
           <label><input type="radio" name="provider" value="ollama" />Local, with Ollama</label>
           <label><input type="radio" name="provider" value="claude" />API, with Claude</label>
         </fieldset>

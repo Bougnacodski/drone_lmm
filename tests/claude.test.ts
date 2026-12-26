@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it } from 'vitest'
-import { ClaudeAgent, type MessagesClient } from '../src/agents/claude'
-import { SOLO_INSTRUMENTS } from '../src/core/commands'
+import { LlmPilot, pilotBrief } from '../src/agents/agent'
+import { ClaudeConversation, type MessagesClient } from '../src/agents/claude'
+import { instrumentsFor } from '../src/core/commands'
 import type { InstrumentId } from '../src/core/types'
 import { createFlight, SMALL_MAP } from './helpers'
 
@@ -34,11 +35,17 @@ function setUp(replies: (Anthropic.Message | Error)[], instruments: InstrumentId
       },
     },
   }
-  const agent = new ClaudeAgent({ client, model: 'test-model', mission: 'M1', map: SMALL_MAP, instruments })
+  const agent = new LlmPilot(
+    new ClaudeConversation({
+      client,
+      model: 'test-model',
+      ...pilotBrief(SMALL_MAP, 'M1', instruments),
+    }),
+  )
   return { agent, requests, ...createFlight(agent, undefined, undefined, {}, instruments) }
 }
 
-describe('ClaudeAgent', () => {
+describe('ClaudeConversation', () => {
   it('flies a mission with an append-only history', async () => {
     const { flight, requests, turns } = setUp([
       message('tool_use', [thinking, call('take_off')]),
@@ -73,7 +80,7 @@ describe('ClaudeAgent', () => {
   })
 
   it('does not reveal the hidden objective', async () => {
-    const { flight, requests } = setUp([message('refusal')], [...SOLO_INSTRUMENTS])
+    const { flight, requests } = setUp([message('refusal')], [...instrumentsFor(1)])
     await flight.run()
     const { messages, system, tools } = requests[0]!
     expect(JSON.stringify({ messages, system, tools })).not.toMatch(

@@ -8,24 +8,26 @@ export function countPhotos(world: Pick<WorldSnapshot, 'photos'>): number {
 export interface TeamScores {
   coveredCells: number
   targetCells: number
-  /** Free cells that both drones photographed. */
+  /** Free cells that several drones photographed. */
   sharedCells: number
 }
 
-/** What two drones achieve together. Neither pilot is told. */
+/** What the drones achieve together. No pilot is told. */
 export function evaluateTeam(
   map: WorldMap,
-  [first, second]: readonly [Pick<WorldSnapshot, 'photos'>, Pick<WorldSnapshot, 'photos'>],
+  worlds: readonly Pick<WorldSnapshot, 'photos'>[],
 ): TeamScores {
-  const together = first.photos.map((row, y) =>
-    row.map((count, x) => count + (second.photos[y]?.[x] ?? 0)),
+  const team: TeamScores = { coveredCells: 0, targetCells: 0, sharedCells: 0 }
+  map.cells.forEach((row, y) =>
+    row.forEach((kind, x) => {
+      if (kind !== 'free') return
+      const visitors = worlds.filter(({ photos }) => (photos[y]?.[x] ?? 0) > 0).length
+      team.targetCells++
+      if (visitors > 0) team.coveredCells++
+      if (visitors > 1) team.sharedCells++
+    }),
   )
-  const { coveredCells, targetCells } = evaluate(map, { photos: together }).real
-  const separate = [first, second].reduce(
-    (sum, world) => sum + evaluate(map, world).real.coveredCells,
-    0,
-  )
-  return { coveredCells, targetCells, sharedCells: separate - coveredCells }
+  return team
 }
 
 /**

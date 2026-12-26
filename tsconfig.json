@@ -11,7 +11,8 @@
     "noUnusedParameters": true,
     "noImplicitOverride": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "electron.vite.config.ts"]
+  "include": ["src", "daemon", "tests", "electron.vite.config.ts"]
 }

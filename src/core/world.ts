@@ -1,9 +1,10 @@
-import { BATTERY_COST } from './commands'
+import { BATTERY_COST, droneName } from './commands'
 import type {
   Cell,
   CellKind,
   Direction,
   DroneCommand,
+  DroneIndex,
   OtherDrone,
   Sign,
   WorldMap,
@@ -27,8 +28,8 @@ export interface DroneWorld {
   /** Brings the drone down now, whatever its state. Reserved for the operator. */
   emergencyLand(): void
   snapshot(): WorldSnapshot
-  /** Where the other drone really is. undefined when there is none in the area. */
-  other(): OtherDrone | undefined
+  /** Where the other drones in the area really are. */
+  others(): OtherDrone[]
 }
 
 const STEP: Record<Direction, Cell> = {
@@ -61,22 +62,26 @@ export function isSameCell(a: Cell, b: Cell): boolean {
 /** The area that the drones share, so that they can meet. */
 export class Airspace {
   private readonly drones = new Set<GridWorld>()
+  private joined = 0
 
-  join(drone: GridWorld): void {
+  /** Returns the number of the drone, in the order of arrival. */
+  join(drone: GridWorld): DroneIndex {
     this.drones.add(drone)
+    return this.joined++
   }
 
   leave(drone: GridWorld): void {
     this.drones.delete(drone)
   }
 
-  otherThan(drone: GridWorld): GridWorld | undefined {
-    return [...this.drones].find((other) => other !== drone)
+  othersThan(drone: GridWorld): GridWorld[] {
+    return [...this.drones].filter((other) => other !== drone)
   }
 }
 
 /** Pure physics on a grid: it knows nothing about the mission, the rules or the scores. */
 export class GridWorld implements DroneWorld {
+  private readonly index: DroneIndex
   private drone: Cell
   private flying = false
   private crashed = false
@@ -87,7 +92,7 @@ export class GridWorld implements DroneWorld {
     readonly map: WorldMap,
     private readonly airspace = new Airspace(),
   ) {
-    airspace.join(this)
+    this.index = airspace.join(this)
     this.drone = { ...map.base }
     this.battery = map.maxBattery
     this.photos = map.cells.map((row) => row.map(() => 0))
@@ -101,13 +106,16 @@ export class GridWorld implements DroneWorld {
 
     const result = this.apply(command)
 
-    const other = this.airspace.otherThan(this)
-    if (this.flying && other?.flying && isSameCell(this.drone, other.drone)) {
+    const hit = this.airspace
+      .othersThan(this)
+      .filter((other) => other.flying && isSameCell(this.drone, other.drone))
+    if (this.flying && hit.length > 0) {
       this.crash()
-      other.crash()
+      hit.forEach((other) => other.crash())
+      const names = hit.map(({ index }) => droneName(index)).join(', ')
       return {
         ok: false,
-        message: `${result.message} Collision with the other drone: both drones crash.`,
+        message: `${result.message} Collision with drone ${names}: both drones crash.`,
       }
     }
 
@@ -133,9 +141,10 @@ export class GridWorld implements DroneWorld {
     }
   }
 
-  other(): OtherDrone | undefined {
-    const other = this.airspace.otherThan(this)
-    return other && { position: { ...other.drone }, flying: other.flying }
+  others(): OtherDrone[] {
+    return this.airspace
+      .othersThan(this)
+      .map(({ index, drone, flying }) => ({ drone: index, position: { ...drone }, flying }))
   }
 
   private crash(): void {
@@ -183,9 +192,12 @@ export class GridWorld implements DroneWorld {
 
       case 'land': {
         if (!this.flying) return { ok: false, message: 'The drone is already on the ground.' }
-        const other = this.other()
-        if (other && !other.flying && isSameCell(this.drone, other.position)) {
-          return { ok: false, message: 'Landing impossible: the other drone is on this cell.' }
+        const parked = this.others().find(
+          (other) => !other.flying && isSameCell(this.drone, other.position),
+        )
+        if (parked) {
+          const message = `Landing impossible: drone ${droneName(parked.drone)} is on this cell.`
+          return { ok: false, message }
         }
         this.spend(command)
         this.flying = false
