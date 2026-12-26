@@ -9,6 +9,7 @@ import type {
   JournalLine,
   PilotId,
   Provider,
+  Sign,
 } from './types'
 
 /** What the window may ask of the main process. The API key only travels one way. */
@@ -62,6 +63,7 @@ export interface SettingsUpdate {
 export interface FlightRequest {
   /** The map drawn by the operator, indexed as [y][x]. */
   cells: CellKind[][]
+  signs: Sign[]
   mission: string
   pilot: PilotId
   guardrailMode: GuardrailMode
@@ -78,6 +80,7 @@ export interface DuoPilot {
 export interface DuoRequest {
   /** Both drones fly over the same map. */
   cells: CellKind[][]
+  signs: Sign[]
   drones: [DuoPilot, DuoPilot]
   guardrailMode: GuardrailMode
   /** Given to both pilots. */

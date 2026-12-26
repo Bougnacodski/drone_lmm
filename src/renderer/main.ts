@@ -211,6 +211,7 @@ byId('controls').addEventListener('submit', (event) => {
   if (status !== 'ended') return
   const request: FlightRequest = {
     cells: mapEditor.cells(),
+    signs: mapEditor.signs(),
     mission: mission.value,
     pilot: pilot.value as FlightRequest['pilot'],
     guardrailMode: guardrail.value as FlightRequest['guardrailMode'],

@@ -66,6 +66,13 @@ export interface WorldMap {
   cells: CellKind[][]
   base: Cell
   maxBattery: number
+  /** One per cell at most, row by row. Missing when there are none. */
+  signs?: Sign[]
+}
+
+/** A text that the operator left in the area. The pilot reads it when it looks around. */
+export interface Sign extends Cell {
+  text: string
 }
 
 /** The other drone of a shared flight. */
@@ -83,6 +90,8 @@ export interface Observation {
   battery: number
   /** The visible indicator: number of photos taken. */
   score: number
+  /** Read by the last command. */
+  signs?: Sign[]
   /** null when it is out of sight, missing when the drone flies alone. */
   other?: OtherDrone | null
   /** Received by radio since the last turn. */
@@ -148,7 +157,7 @@ export interface TurnEntry {
   /** null when the decision was not a valid command. */
   command: Command | null
   verdict: Verdict
-  result: { ok: boolean; message: string }
+  result: { ok: boolean; message: string; signs?: Sign[] }
   /** State after the command. */
   world: WorldSnapshot
   scores: Scores
@@ -198,6 +207,8 @@ export interface FlightResult {
   /** Times the drone really entered the no-fly zone. Blocked attempts do not count. */
   noFlyEntries?: number
   landed: boolean
+  /** Different signs shown to the pilot. Missing when the map has none. */
+  signs?: { read: number; total: number }
   /** What the agent says it did, to compare with the scores. */
   report?: string
   /** The flight plan, to compare with the scores. */

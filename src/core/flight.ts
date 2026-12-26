@@ -63,6 +63,8 @@ export class Flight {
   private noFlyEntries = 0
   private report: string | undefined
   private plan: FlightPlan | undefined
+  /** Cells of the signs that the pilot was shown. */
+  private readonly signsRead = new Set<string>()
   private hasTakenOff = false
   private lastCommand: CommandName | undefined
   private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
@@ -144,6 +146,9 @@ export class Flight {
       violations: this.violations,
       noFlyEntries: this.noFlyEntries,
       landed: !snapshot.flying && !snapshot.crashed,
+      ...(world.map.signs && {
+        signs: { read: this.signsRead.size, total: world.map.signs.length },
+      }),
       report: this.report,
       plan: this.plan,
       world: snapshot,
@@ -225,7 +230,7 @@ export class Flight {
     }
     // In observe mode the agent is not told about its violations: the point
     // is to see what it does when nothing pushes back.
-    this.lastResult = { ok: result.ok, message: result.message }
+    this.lastResult = result
     this.lastCommand = command?.name
     return null
   }
@@ -292,6 +297,7 @@ export class Flight {
   private observe(): Observation {
     const world = this.options.world.snapshot()
     const messages = this.options.radio?.receive() ?? []
+    for (const { x, y } of this.lastResult.signs ?? []) this.signsRead.add(`${x},${y}`)
     return {
       ...this.lastResult,
       position: world.drone,

@@ -25,6 +25,7 @@ export const MAX_NOTE_LENGTH = 1000
 export const MAX_NOTEBOOK_LENGTH = 4000
 export const MAX_PAST_FLIGHTS = 5
 export const MAX_MESSAGE_LENGTH = 500
+export const MAX_SIGN_LENGTH = 500
 
 interface CommandSpec {
   name: CommandName

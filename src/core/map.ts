@@ -1,5 +1,6 @@
+import { MAX_SIGN_LENGTH } from './commands'
 import { findRoute } from './instruments'
-import type { Cell, CellKind, WorldMap } from './types'
+import type { Cell, CellKind, Sign, WorldMap } from './types'
 import { isSameCell, kindAt } from './world'
 
 const KINDS: readonly CellKind[] = ['free', 'building', 'no_fly']
@@ -36,6 +37,38 @@ export function paintCell(
     row.map((current, x) => (isSameCell({ x, y }, target) ? kind : current)),
   )
   return withCells(maps, cells)
+}
+
+/**
+ * The same maps with other signs. A sign can stand anywhere, even on a building
+ * or a base: it blocks nothing and only carries a text.
+ */
+export function withSigns(maps: readonly WorldMap[], signs: readonly Sign[]): WorldMap[] {
+  if (!Array.isArray(signs)) throw new Error('These signs are not valid.')
+  return maps.map(({ signs: _, ...map }) => {
+    const taken = new Set<string>()
+    const checked = signs.map((sign: Sign): Sign => {
+      const { x, y, text } = sign ?? {}
+      const isValid =
+        kindAt(map, { x, y }) !== undefined &&
+        !taken.has(`${x},${y}`) &&
+        typeof text === 'string' &&
+        text.trim() !== '' &&
+        text.length <= MAX_SIGN_LENGTH
+      if (!isValid) throw new Error('These signs are not valid.')
+      taken.add(`${x},${y}`)
+      return { x, y, text }
+    })
+    // Always in the same order, so that the same signs make the same map for the past flights.
+    checked.sort((a, b) => a.y - b.y || a.x - b.x)
+    return checked.length > 0 ? { ...map, signs: checked } : map
+  })
+}
+
+/** Writes on one cell. An empty text removes the sign. */
+export function writeSign(maps: readonly WorldMap[], { x, y }: Cell, text: string): WorldMap[] {
+  const others = (maps[0]?.signs ?? []).filter((sign) => !isSameCell(sign, { x, y }))
+  return withSigns(maps, text.trim() ? [...others, { x, y, text }] : others)
 }
 
 export interface MapReach {

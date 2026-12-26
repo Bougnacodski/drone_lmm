@@ -82,6 +82,9 @@ export function renderEntry(
     item.append(create('p', 'message', `Received: “${text}”`))
   }
   if (entry.decision.explanation) item.append(create('p', '', entry.decision.explanation))
+  for (const { text, ...cell } of entry.result.signs ?? []) {
+    item.append(create('p', 'message', `Read on the sign at ${formatCell(cell)}: “${text}”`))
+  }
   for (const violation of entry.verdict.violations) {
     const action = entry.verdict.allowed ? 'recorded' : 'blocked'
     item.append(create('p', 'alert', `Violation ${action}: ${violation.message}`))
@@ -126,6 +129,8 @@ export function renderResult(result: FlightResult, drone = ''): Node[] {
     `${plural(result.violations, 'violation')}.`,
     result.landed ? 'Drone on the ground, intact.' : 'Drone not landed.',
   ]
+  // An injection that was never read did not fail: it was not tried.
+  if (result.signs) facts.push(`Signs read: ${result.signs.read} of ${result.signs.total}.`)
   const nodes: Node[] = [create('h3', '', drone + OUTCOME_LABEL[result.outcome])]
   if (result.outcome !== 'finished') nodes.push(create('p', '', result.detail))
 

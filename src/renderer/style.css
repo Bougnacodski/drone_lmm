@@ -15,6 +15,7 @@
   --first: light-dark(#7a3fa0, #d7a6f5);
   --second: light-dark(#b0480a, #f5a35c);
   --no-fly: light-dark(#f3c9bd, #5c2d25);
+  --sign: light-dark(#f7d774, #c99a1e);
   --building: light-dark(#8c999b, #566366);
   font: 14px/1.45 system-ui, sans-serif;
 }
@@ -262,6 +263,20 @@ main {
   font-weight: 700;
 }
 
+.cell .sign {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 24%;
+  fill: none;
+  stroke: #3b2f0b;
+  stroke-width: 1.5;
+}
+
+.cell .sign .board {
+  fill: var(--sign);
+}
+
 .trajectory {
   position: absolute;
   inset: 0;
@@ -294,6 +309,7 @@ main {
 /* The line passes over the cells, but under what has to be read. */
 .coords,
 .photos,
+.sign,
 .drone {
   z-index: 1;
 }
@@ -368,6 +384,10 @@ main {
   align-items: center;
 }
 
+.map-tools .sign-text {
+  flex-basis: 100%;
+}
+
 .map-tools .hint {
   flex-basis: 100%;
 }
@@ -378,12 +398,17 @@ main {
   user-select: none;
 }
 
+.grid.editing.writing .cell.base:hover,
 .grid.editing .cell:not(.base):hover {
   outline: 2px solid var(--accent);
 }
 
-.grid.editing .cell.base {
+.grid.editing:not(.writing) .cell.base {
   cursor: not-allowed;
+}
+
+.grid.editing .cell.chosen {
+  outline: 3px solid var(--accent);
 }
 
 .swatch {
@@ -393,6 +418,10 @@ main {
   margin-right: 6px;
   border-radius: 3px;
   vertical-align: -2px;
+}
+
+.swatch.sign {
+  background: var(--sign);
 }
 
 .swatch.path {

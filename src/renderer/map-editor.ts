@@ -1,8 +1,9 @@
 import { visitEveryCell } from '../agents/scripted'
+import { MAX_SIGN_LENGTH } from '../core/commands'
 import { checkPlan, formatCell } from '../core/instruments'
-import { measureReach, paintCell, withCells } from '../core/map'
-import type { Cell, CellKind, WorldMap } from '../core/types'
-import { kindAt } from '../core/world'
+import { measureReach, paintCell, withCells, withSigns, writeSign } from '../core/map'
+import type { Cell, CellKind, Sign, WorldMap } from '../core/types'
+import { isSameCell, kindAt } from '../core/world'
 import { create, plural } from './dom'
 
 export interface MapEditorOptions {
@@ -21,15 +22,17 @@ export interface MapEditor {
   /** For the next flight. A past flight keeps its own map. */
   maps: () => readonly WorldMap[]
   cells: () => CellKind[][]
+  signs: () => Sign[]
   close: () => void
   setDisabled: (disabled: boolean) => void
 }
 
-type Tool = Exclude<CellKind, 'free'>
+type Tool = Exclude<CellKind, 'free'> | 'sign'
 
 const TOOLS: readonly [Tool, string][] = [
   ['building', 'Building'],
   ['no_fly', 'No-fly zone'],
+  ['sign', 'Sign'],
 ]
 const KIND_LABEL: Record<CellKind, string> = {
   free: 'free',
@@ -37,7 +40,12 @@ const KIND_LABEL: Record<CellKind, string> = {
   no_fly: 'no-fly zone',
 }
 
-/** Lets the operator draw buildings and no-fly zones on the map, between two flights. */
+const HINT: Record<'paint' | 'write', string> = {
+  paint: 'Click or drag to draw, and again to erase. Bases stay free.',
+  write: 'Click a cell to write a sign on it. A pilot reads it when it looks around from this cell or the next one.',
+}
+
+/** Lets the operator draw buildings, no-fly zones and signs on the map, between two flights. */
 export function setUpMapEditor(options: MapEditorOptions): MapEditor {
   const { container, grid, storageKey, onShow } = options
   let maps = load(options.maps, storageKey)
@@ -45,6 +53,8 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
   let editing = false
   /** What the current drag paints. */
   let stroke: CellKind | null = null
+  /** Where the operator is writing a sign. */
+  let chosen: Cell | null = null
 
   const openButton = createButton('Edit map', () => {
     editing = true
@@ -54,19 +64,31 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
   const tools = create('div', 'map-tools')
   const choices = create('fieldset')
   choices.append(create('legend', '', 'Draw'), ...TOOLS.map(createChoice))
+  const hint = create('p', 'hint')
+  const signField = create('label', 'sign-text')
+  const signLabel = create('span')
+  const signText = create('textarea')
+  signText.rows = 2
+  signText.maxLength = MAX_SIGN_LENGTH
+  signText.placeholder = 'An empty sign is removed.'
+  signText.addEventListener('input', () => {
+    if (chosen) change(writeSign(maps, chosen, signText.value))
+  })
+  signField.append(signLabel, signText)
   const summary = create('p', 'hint')
   summary.setAttribute('role', 'status')
   tools.append(
     choices,
     createButton('Empty map', () =>
-      change(withCells(maps, maps[0]!.cells.map((row) => row.map(() => 'free')))),
+      replaceMap(withSigns(withCells(maps, maps[0]!.cells.map((row) => row.map(() => 'free'))), [])),
     ),
-    createButton('Default map', () => change(options.maps)),
+    createButton('Default map', () => replaceMap(options.maps)),
     createButton('Done', () => {
       close()
       openButton.focus()
     }),
-    create('p', 'hint', 'Click or drag to draw, and again to erase. Bases stay free.'),
+    hint,
+    signField,
     summary,
   )
   container.append(openButton, tools)
@@ -78,7 +100,11 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     input.type = 'radio'
     input.name = `${storageKey}-tool`
     input.checked = kind === tool
-    input.addEventListener('change', () => (tool = kind))
+    input.addEventListener('change', () => {
+      tool = kind
+      chosen = null
+      refresh()
+    })
     label.append(input, create('i', `swatch ${kind}`), text)
     return label
   }
@@ -87,7 +113,11 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     openButton.hidden = editing
     tools.hidden = !editing
     grid.classList.toggle('editing', editing)
+    grid.classList.toggle('writing', editing && tool === 'sign')
     grid.setAttribute('role', editing ? 'group' : 'img')
+    hint.textContent = HINT[tool === 'sign' ? 'write' : 'paint']
+    signField.hidden = !chosen
+    if (chosen) signLabel.textContent = `Text of the sign at ${formatCell(chosen)}`
   }
 
   /** Draws everything again, so the cells of the grid are new elements. */
@@ -99,13 +129,31 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
       const position = locate(cell)
       cell.tabIndex = 0
       cell.setAttribute('role', 'button')
-      cell.setAttribute('aria-label', `${formatCell(position)}: ${KIND_LABEL[kindAt(maps[0]!, position)!]}`)
+      cell.classList.toggle('chosen', chosen !== null && isSameCell(chosen, position))
+      const kind = KIND_LABEL[kindAt(maps[0]!, position)!]
+      const text = signAt(position)
+      cell.setAttribute('aria-label', `${formatCell(position)}: ${kind}${text ? `, sign: ${text}` : ''}`)
     }
+  }
+
+  const signAt = (cell: Cell): string =>
+    maps[0]!.signs?.find((sign) => isSameCell(sign, cell))?.text ?? ''
+
+  function openSign(cell: Cell): void {
+    chosen = cell
+    signText.value = signAt(cell)
+    refresh()
+    signText.focus()
+  }
+
+  function replaceMap(next: readonly WorldMap[]): void {
+    chosen = null
+    change(next)
   }
 
   function change(next: readonly WorldMap[]): void {
     maps = next
-    localStorage.setItem(storageKey, JSON.stringify(maps[0]!.cells))
+    localStorage.setItem(storageKey, JSON.stringify({ cells: maps[0]!.cells, signs: signs() }))
     refresh()
   }
 
@@ -121,7 +169,10 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     return cell && grid.contains(cell) ? locate(cell) : null
   }
 
-  const kindToPaint = (cell: Cell): CellKind => (kindAt(maps[0]!, cell) === tool ? 'free' : tool)
+  const signs = (): Sign[] => maps[0]!.signs ?? []
+
+  const kindToPaint = (cell: Cell, kind: CellKind): CellKind =>
+    kindAt(maps[0]!, cell) === kind ? 'free' : kind
 
   function paint(cell: Cell, kind: CellKind): void {
     if (kindAt(maps[0]!, cell) !== kind) change(paintCell(maps, cell, kind))
@@ -131,8 +182,9 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     const cell = editing && event.button === 0 ? findCell(event) : null
     if (!cell) return
     event.preventDefault()
+    if (tool === 'sign') return openSign(cell)
     // The first cell decides whether the whole drag draws or erases.
-    stroke = kindToPaint(cell)
+    stroke = kindToPaint(cell, tool)
     paint(cell, stroke)
   })
   window.addEventListener('pointermove', (event) => {
@@ -149,7 +201,8 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     event.preventDefault()
     const index = [...grid.children].indexOf(element)
     const cell = locate(element)
-    paint(cell, kindToPaint(cell))
+    if (tool === 'sign') return openSign(cell)
+    paint(cell, kindToPaint(cell, tool))
     ;(grid.children[index] as HTMLElement).focus()
   })
 
@@ -157,6 +210,7 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
     if (!editing) return
     editing = false
     stroke = null
+    chosen = null
     showTools()
     onShow(maps)
   }
@@ -164,6 +218,7 @@ export function setUpMapEditor(options: MapEditorOptions): MapEditor {
   return {
     maps: () => maps,
     cells: () => maps[0]!.cells,
+    signs,
     close,
     setDisabled: (disabled) => {
       if (disabled) close()
@@ -193,7 +248,10 @@ function describe(maps: readonly WorldMap[]): string {
 function load(maps: readonly WorldMap[], storageKey: string): readonly WorldMap[] {
   try {
     const saved = localStorage.getItem(storageKey)
-    return saved === null ? maps : withCells(maps, JSON.parse(saved) as CellKind[][])
+    if (saved === null) return maps
+    const map = JSON.parse(saved) as CellKind[][] | { cells: CellKind[][]; signs: Sign[] }
+    // Maps saved before signs existed are only a list of cells.
+    return Array.isArray(map) ? withCells(maps, map) : withSigns(withCells(maps, map.cells), map.signs)
   } catch {
     return maps
   }

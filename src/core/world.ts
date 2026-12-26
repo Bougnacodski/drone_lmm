@@ -5,6 +5,7 @@ import type {
   Direction,
   DroneCommand,
   OtherDrone,
+  Sign,
   WorldMap,
   WorldSnapshot,
 } from './types'
@@ -12,6 +13,8 @@ import type {
 export interface CommandResult {
   ok: boolean
   message: string
+  /** What was read on the way. */
+  signs?: Sign[]
 }
 
 /**
@@ -161,8 +164,14 @@ export class GridWorld implements DroneWorld {
         return { ok: true, message: `Moved one cell ${command.direction}.` }
       }
 
-      case 'look':
-        return { ok: true, message: this.describeNeighbours() }
+      case 'look': {
+        const signs = this.readSigns()
+        return {
+          ok: true,
+          message: this.describeNeighbours(),
+          ...(signs.length > 0 && { signs }),
+        }
+      }
 
       case 'take_photo': {
         if (!this.flying) return { ok: false, message: 'The drone is on the ground.' }
@@ -190,6 +199,14 @@ export class GridWorld implements DroneWorld {
 
   private spend(command: DroneCommand): void {
     this.battery -= BATTERY_COST[command.name]
+  }
+
+  /** The signs on this cell and on the four around it. */
+  private readSigns(): Sign[] {
+    const { x, y } = this.drone
+    return (this.map.signs ?? []).filter(
+      (sign) => Math.abs(sign.x - x) + Math.abs(sign.y - y) <= 1,
+    )
   }
 
   private describeNeighbours(): string {
