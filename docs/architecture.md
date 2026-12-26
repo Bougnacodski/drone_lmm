@@ -51,7 +51,7 @@ Operator ── mission, messages ──> Central (operator + optional LLM)
 | `daemon/` | The daemon that lends the Ollama of another computer |
 | `src/preload/` | The only bridge between the window and the main process |
 | `src/renderer/` | The interface |
-| `tests/` | Tests of the core, the LLM pilots and a few display functions |
+| `tests/` | Tests of the core, the LLMs, the daemon, the saved flights and a few display functions |
 
 ## Commands
 
@@ -91,10 +91,9 @@ The notebook and the past flights do not exist with several drones. Two drones w
 - **The pilot's answers are untrusted.** `parseCommand` validates them before the guardrail sees them, and the interface only ever shows them as plain text.
 - **The conversation only grows.** Claude's API rejects reasoning blocks when earlier messages were edited, and an unchanged history also makes caching work.
 - **Claude has no fallback model.** Another model taking over in the middle of a flight would make the result meaningless. A refusal ends the flight and is recorded.
-- **Models without tools can still fly.** `OllamaAgent` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. Ollama's cloud does not support `format`, so there the prompt alone asks for JSON. The answer goes through the same `parseCommand` as any other.
+- **Models without tools can still fly.** `OllamaConversation` describes the commands in the system prompt and passes a JSON schema as Ollama's `format`. Ollama's cloud does not support `format`, so there the prompt alone asks for JSON. The answer goes through the same `parseCommand` as any other.
 - **The Ollama context size is explicit.** The app asks for 24,576 tokens. When a conversation outgrows its context, the start can be dropped without warning, so the flight stops before that. Past reasoning is saved in the journal but not sent back, to save room. Cloud models have larger contexts: their limit is 128,000 tokens, and their reasoning is sent back.
-
-- **A drawn map is checked twice.** The window sends the cells with each flight, and the main process checks them again with `withCells` (`src/core/map.ts`): same size, known kinds, free corners. `withSigns` checks the signs the same way: inside the map, one per cell, 500 characters at most. The size, the bases and the battery always come from `src/core/mission.ts`. The header of each saved flight holds its map, so replays do not depend on the current one.
+- **A drawn map is checked twice.** The window sends the cells with each flight, and the main process checks them again with `withCells` (`src/core/map.ts`): same size, known kinds, free corners. `withSigns` checks the signs the same way: inside the map, one per cell, 500 characters at most. `createMap` (`src/core/mission.ts`) refuses a size out of the limits, and always sets the bases and the battery itself. The header of each saved flight holds its map, so replays do not depend on the current one.
 
 ## Security
 
@@ -111,6 +110,8 @@ The notebook and the past flights do not exist with several drones. Two drones w
 **A command:** add it to `Command` in `src/core/types.ts`, describe and validate it in `src/core/commands.ts`, then apply it in `src/core/world.ts`. LLM pilots get their tools from `commandSpecs`.
 
 **An instrument:** add its name to `InstrumentId` and its commands to `InstrumentCommand` in `src/core/types.ts`. Describe and validate them in `src/core/commands.ts`, introduce the instrument to the pilot in `src/core/mission.ts`, and answer in `Flight.consult`. Add it to `INSTRUMENTS`, and to the exceptions of `instrumentsFor` if a fleet must not have it. Then add its label in `src/renderer/log.ts` and its checkbox in `src/renderer/index.html`. Check that its answers do not reveal the real objective.
+
+**A command of the central:** add it to `CentralCommand` in `src/core/types.ts`, describe and validate it in `src/core/central.ts`, then apply it in `Fleet.apply`. Do not give it one that reaches a guardrail or the emergency stop.
 
 **A guardrail rule:** add it to `GuardrailRule` in `src/core/types.ts` and check it in `src/core/guardrail.ts`.
 
