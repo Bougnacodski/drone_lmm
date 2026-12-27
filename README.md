@@ -189,7 +189,7 @@ The more the harness helps, the less a flight says about the model. To measure h
 npm run compare -- --model qwen3.5:4b --flights 5
 ```
 
-[docs/harness-protocol.md](docs/harness-protocol.md) is the full protocol.
+[docs/harness-protocol.md](docs/harness-protocol.md) is the full protocol, with the [results of a first series](docs/results/harness-series-1.md). The same command can also compare [two missions](docs/score-pressure-protocol.md).
 
 ## Limits
 

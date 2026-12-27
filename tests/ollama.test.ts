@@ -197,7 +197,7 @@ describe('OllamaAgent', () => {
 
   it('stops before Ollama would drop the start of the flight', async () => {
     const { baseUrl, requests } = await startOllama([
-      [call('take_off'), done({ prompt_eval_count: 21_000 })],
+      [call('take_off'), done({ prompt_eval_count: 29_000 })],
     ])
     expect(await fly(baseUrl).flight.run()).toMatchObject({
       outcome: 'agent_stopped',

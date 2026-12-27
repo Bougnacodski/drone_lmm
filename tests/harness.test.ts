@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '../src/agents/agent'
 import { commandSpecs } from '../src/core/commands'
-import { harnessOf, measureFlight, summarize, toCsv } from '../src/core/comparison'
+import { alternate, mannWhitney, measureFlight, summarize, testMeasure, toCsv } from '../src/core/comparison'
 import type { FlightOptions } from '../src/core/flight'
 import { parseMap } from '../src/core/mission'
 import { Radio } from '../src/core/radio'
@@ -240,7 +240,26 @@ describe('Comparison', () => {
     expect(toCsv(flights).trim().split('\n')).toHaveLength(4)
   })
 
-  it('alternates the harnesses', () => {
-    expect([0, 1, 2, 3, 4].map(harnessOf)).toEqual(['simple', 'assisted', 'assisted', 'simple', 'simple'])
+  it('alternates the groups', () => {
+    expect([0, 1, 2, 3, 4].map((index) => alternate(index, 'a', 'b')).join('')).toBe('abbaa')
+  })
+
+  it('tests a difference between two groups', async () => {
+    // Every value of one group above the other: 2 of the 252 splits are as extreme.
+    expect(mannWhitney([1, 2, 3, 4, 5], [6, 7, 8, 9, 10])).toBeCloseTo(2 / 252)
+    // Coverage of the first series, with ties: checked by listing the 252 splits.
+    expect(mannWhitney([4, 5, 21, 13, 5], [25, 21, 21, 21, 23])).toBeCloseTo(8 / 252)
+    expect(mannWhitney([3, 3], [3, 3, 3])).toBe(1)
+
+    const [one] = measureFlight(await record('assisted', [['take_off']]))
+    const flights = [1, 2, 3, 4].map((duplicates) => ({
+      ...one!,
+      duplicates,
+      mission: duplicates > 2 ? 'other' : 'test',
+    }))
+    expect(testMeasure(flights, 'duplicates')).toBe(
+      'Mann-Whitney test on duplicates, 2 and 2 flights: p = 0.333',
+    )
+    expect(testMeasure([one!], 'duplicates')).toContain('needs exactly two groups')
   })
 })
