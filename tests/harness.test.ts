@@ -111,6 +111,41 @@ describe('Assisted harness', () => {
     })
   })
 
+  it('warns before a trip that the battery cannot cover, and goes if the pilot insists', async () => {
+    const map = parseMap(['B....'], 7)
+    const far = goTo(4, 0, true)
+    const agent = new ListAgent([['take_off'], far, far])
+    const { flight, turns } = createAssisted(agent, map, 'observe')
+    // Two units for the take-off: 5 are left for 4 moves, the photo and the landing.
+    expect(await flight.run()).toMatchObject({ outcome: 'crashed', decisions: 3 })
+    expect(agent.seen.at(-1)).toMatchObject({
+      ok: false,
+      position: { x: 0, y: 0 },
+      battery: 5,
+      message:
+        'Trip to (4, 0) stopped at (0, 0) after 0 moves. The way there takes at least 4 moves. ' +
+        'Battery needed with the photo and the landing: 6. Battery left: 5. Choose this cell again to go anyway.',
+    })
+    expect(turns().at(-1)!.verdict.violations).toMatchObject([{ rule: 'landing_reserve' }])
+  })
+
+  it('does not warn when the battery is just enough', async () => {
+    const agent = new ListAgent([['take_off'], goTo(4, 0, true), ['land']])
+    const { flight } = createAssisted(agent, parseMap(['B....'], 8))
+    expect(await flight.run()).toMatchObject({ violations: 0, landed: true, world: { battery: 0 } })
+  })
+
+  it('warns on the way when a building makes the trip too long', async () => {
+    // Known only from (2, 0): the way back and around takes 8 more moves.
+    const map = parseMap(['B..#.', '.##..', '.....'], 9)
+    const agent = new ListAgent([['take_off'], goTo(4, 0)])
+    await createAssisted(agent, map).flight.run()
+    expect(agent.seen.at(-1)).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/after [1-9] moves?\. The way there takes at least \d+ moves/),
+    })
+  })
+
   it('refuses a trip outside the map or from the ground, and the commands of the other harness', async () => {
     const agent = new ListAgent([goTo(1, 0), ['take_off'], goTo(9, 0), ['go_to', { x: 1 }], ['move', { direction: 'north' }]])
     const { flight, events } = createAssisted(agent)

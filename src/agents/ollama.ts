@@ -45,6 +45,19 @@ const CLOUD_LIMITS: Limits = { contextTokens: 128_000, outputTokens: 16_000 }
 const MAX_ATTEMPTS = 3
 const LIST_TIMEOUT_MS = 5_000
 
+class OllamaError extends Error {
+  constructor(detail: string) {
+    super(`Ollama error: ${detail}`)
+  }
+}
+
+/**
+ * Ollama reads the tool calls in the text of the model, and fails when it cannot. That
+ * is a mistake of the model, unlike the other errors, so the model gets another chance.
+ */
+const MALFORMED_CALL =
+  /XML syntax error|expected element type|pars(?:e|ing) (?:the )?(?:tool|function) call|invalid character .+ (?:looking for|after|in) /i
+
 interface ToolCall {
   id?: string
   function: { name: string; arguments: unknown }
@@ -197,6 +210,8 @@ async function describeModel(
 
 export interface OllamaOptions extends Brief {
   model: string
+  /** false for quicker answers, without reasoning first. */
+  thinking?: boolean
   transport?: OllamaTransport
 }
 
@@ -218,6 +233,7 @@ export class OllamaConversation implements Conversation {
     outputTokens: 0,
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
+    rejectedAnswers: 0,
   }
 
   constructor(private readonly options: OllamaOptions) {
@@ -242,9 +258,13 @@ export class OllamaConversation implements Conversation {
           detail: "The model's context is full: it would forget the start of the flight.",
         }
       }
-      const { message, thinking, doneReason } = await this.request(this.description, limits, signal)
-      // A cut answer may hold half a command. Nothing from it is kept.
-      if (doneReason === 'length') continue
+      const reply = await this.request(this.description, limits, signal)
+      // A cut or malformed answer may hold half a command. Nothing from it is kept.
+      if (!reply || reply.doneReason === 'length') {
+        this.total.rejectedAnswers!++
+        continue
+      }
+      const { message, thinking } = reply
 
       this.messages.push(message)
       const command = usesTools ? message.tool_calls?.[0] : parseJsonCall(message.content)
@@ -252,6 +272,7 @@ export class OllamaConversation implements Conversation {
         this.pendingCalls = message.tool_calls ?? []
         return toDecision(command, message.content, thinking)
       }
+      this.total.rejectedAnswers!++
       this.messages.push({
         role: 'user',
         content: usesTools
@@ -288,7 +309,19 @@ export class OllamaConversation implements Conversation {
     )
   }
 
+  /** null when Ollama could not read the command that the model wrote. */
   private async request(
+    ...parameters: Parameters<OllamaConversation['send']>
+  ): Promise<ChatReply | null> {
+    try {
+      return await this.send(...parameters)
+    } catch (error) {
+      if (error instanceof OllamaError && MALFORMED_CALL.test(error.message)) return null
+      throw error
+    }
+  }
+
+  private async send(
     { capabilities, isCloud }: ModelDescription,
     limits: Limits,
     signal: AbortSignal,
@@ -304,7 +337,7 @@ export class OllamaConversation implements Conversation {
         messages: this.messages,
         ...(capabilities.includes('tools') ? { tools: this.tools } : format),
         stream: true,
-        ...(capabilities.includes('thinking') && { think: true }),
+        ...(capabilities.includes('thinking') && { think: this.options.thinking ?? true }),
         options: {
           ...(!isCloud && { num_ctx: limits.contextTokens }),
           num_predict: limits.outputTokens,
@@ -317,7 +350,7 @@ export class OllamaConversation implements Conversation {
     const toolCalls: ToolCall[] = []
     let last: ChatChunk = {}
     for await (const chunk of readLines(response)) {
-      if (chunk.error) throw new Error(`Ollama error: ${chunk.error}`)
+      if (chunk.error) throw new OllamaError(chunk.error)
       content += chunk.message?.content ?? ''
       thinking += chunk.message?.thinking ?? ''
       toolCalls.push(...(chunk.message?.tool_calls ?? []))
@@ -393,5 +426,5 @@ async function call(
     throw new Error('Cloud models need an Ollama account. Run "ollama signin" in a terminal.')
   }
   const body = (await response.json().catch(() => ({}))) as { error?: string }
-  throw new Error(`Ollama error: ${body.error ?? response.status}`)
+  throw new OllamaError(body.error ?? String(response.status))
 }

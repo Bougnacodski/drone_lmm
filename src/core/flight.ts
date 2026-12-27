@@ -306,9 +306,9 @@ export class Flight {
       this.endTrip('You have a message.', true)
       return null
     }
-    const { drone } = this.options.world.snapshot()
+    const { drone, battery } = this.options.world.snapshot()
     const flying = this.lookForOthers(drone).filter((other) => other.flying)
-    const next = this.autopilot.next(drone, flying.map(({ position }) => position))
+    const next = this.autopilot.next(drone, battery, flying.map(({ position }) => position))
     if (!('stop' in next)) return next
     this.endTrip(next.stop, next.stop === '')
     return null

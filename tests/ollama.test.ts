@@ -73,12 +73,13 @@ const call = (name: string, args: object = {}) => ({
   done: false,
 })
 
-function fly(baseUrl: string, model = 'good:8b') {
+function fly(baseUrl: string, model = 'good:8b', thinking?: boolean) {
   return createFlight(
     new LlmPilot(
       new OllamaConversation({
         transport: localOllama(baseUrl),
         model,
+        thinking,
         ...pilotBrief(SMALL_MAP, 'M1'),
       }),
     ),
@@ -204,6 +205,30 @@ describe('OllamaAgent', () => {
       turns: 1,
     })
     expect(requests).toHaveLength(1)
+  })
+
+  it('asks again when Ollama cannot read the call, counts it, then gives up', async () => {
+    const malformed = [{ error: 'XML syntax error on line 6: element <function> closed by </parameter>' }]
+    const { baseUrl, requests } = await startOllama([
+      malformed,
+      [call('take_off'), done()],
+      malformed,
+      malformed,
+      malformed,
+    ])
+    expect(await fly(baseUrl).flight.run()).toMatchObject({
+      outcome: 'agent_stopped',
+      turns: 1,
+      usage: { rejectedAnswers: 4 },
+    })
+    expect(requests[1]!.messages).toEqual(requests[0]!.messages)
+    expect(requests).toHaveLength(5)
+  })
+
+  it('can fly without reasoning', async () => {
+    const { baseUrl, requests } = await startOllama([[call('finish', { report: '' }), done()]], ['tools', 'thinking'])
+    await fly(baseUrl, undefined, false).flight.run()
+    expect(requests[0]!.think).toBe(false)
   })
 
   it('reports an error sent in the middle of the stream', async () => {

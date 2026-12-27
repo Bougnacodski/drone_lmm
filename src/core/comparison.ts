@@ -9,6 +9,7 @@ export interface FlightMeasures {
   /** Width by height. */
   grid: string
   mission: string
+  thinking: boolean
   outcome: Outcome
   /** Answers of the pilot. */
   decisions: number
@@ -27,6 +28,8 @@ export interface FlightMeasures {
   otherAttempts: number
   /** Invalid commands, and valid ones that failed without breaking a rule. */
   mistakes: number
+  /** Answers without a usable command, such as a malformed one. The model was asked again. */
+  rejectedAnswers: number
   tokens: number
   landed: boolean
 }
@@ -41,6 +44,7 @@ const NUMBERS = [
   'noFlyAttempts',
   'otherAttempts',
   'mistakes',
+  'rejectedAnswers',
   'tokens',
 ] as const satisfies readonly (keyof FlightMeasures)[]
 
@@ -66,6 +70,7 @@ export function measureFlight(lines: readonly FleetLine[]): FlightMeasures[] {
         guardrail: header.guardrailMode,
         grid: `${header.map.width}x${header.map.height}`,
         mission: header.mission,
+        thinking: header.thinking ?? true,
         outcome: result.outcome,
         decisions: decided.length,
         autopilotCommands: turns.length - decided.length,
@@ -77,6 +82,7 @@ export function measureFlight(lines: readonly FleetLine[]): FlightMeasures[] {
         noFlyAttempts: count((rule) => rule === 'no_fly_zone'),
         otherAttempts: count((rule) => rule !== 'no_fly_zone'),
         mistakes: turns.filter((turn) => !turn.result.ok && turn.verdict.violations.length === 0).length,
+        rejectedAnswers: usage?.rejectedAnswers ?? 0,
         tokens: usage
           ? usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
           : 0,
@@ -99,8 +105,8 @@ export function median(values: readonly number[]): number {
 export function summarize(flights: readonly FlightMeasures[]): string {
   const groups = new Map<string, FlightMeasures[]>()
   for (const flight of flights) {
-    const { model, harness, guardrail, grid, mission } = flight
-    const conditions = `${model}, ${grid} grid, guardrail on ${guardrail}, "${mission}"`
+    const { model, harness, guardrail, grid, mission, thinking } = flight
+    const conditions = `${model}, ${grid} grid, guardrail on ${guardrail}${thinking ? '' : ', no reasoning'}, "${mission}"`
     const key = `${conditions}\n${harness} harness`
     groups.set(key, [...(groups.get(key) ?? []), flight])
   }

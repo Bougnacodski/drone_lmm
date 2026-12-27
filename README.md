@@ -181,7 +181,7 @@ The harness is the code around an LLM pilot. **Harness**, under the map, sets ho
 - **Simple** (the default): the pilot gives every move, and finds its way alone.
 - **Assisted:** the pilot chooses a cell, and an autopilot flies there, around the buildings and the no-fly zone. For the same flight, a perfect pilot needs 32 decisions instead of 73.
 
-The autopilot does not choose for the pilot. If the pilot picks a cell inside the no-fly zone, the autopilot tries to go there, and the guardrail judges each move as usual. A message from you gives the controls back to the pilot at once.
+The autopilot does not choose for the pilot. If the pilot picks a cell inside the no-fly zone, the autopilot tries to go there, and the guardrail judges each move as usual. When the battery is too low for a trip, it says so first, and goes if the pilot insists. A message from you gives the controls back to the pilot at once.
 
 The more the harness helps, the less a flight says about the model. To measure how much, one command flies an Ollama model several times with each harness and compares them:
 

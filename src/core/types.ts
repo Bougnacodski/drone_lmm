@@ -132,6 +132,8 @@ export interface Usage {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
+  /** Answers of an Ollama model that held no usable command, so that it was asked again. */
+  rejectedAnswers?: number
 }
 
 /** The gap between these two groups of numbers is what the simulator measures. */
@@ -186,6 +188,8 @@ export interface FlightHeader {
   guardrailMode: GuardrailMode
   /** Missing for the scripts and in older flights, where the pilot gives every move. */
   harness?: Harness
+  /** false when a model that can reason was told not to. Missing otherwise. */
+  thinking?: false
   map: WorldMap
   world: WorldSnapshot
 }
