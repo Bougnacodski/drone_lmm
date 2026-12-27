@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { LlmPilot, pilotBrief } from '../src/agents/agent'
 import { localOllama, OllamaConversation } from '../src/agents/ollama'
-import { harnessOf, measureFlight, summarize, toCsv } from '../src/core/comparison'
+import { alternate, measureFlight, NUMBERS, summarize, testMeasure, toCsv } from '../src/core/comparison'
 import { Fleet } from '../src/core/fleet'
 import { Flight, turnLimit } from '../src/core/flight'
 import { Guardrail } from '../src/core/guardrail'
@@ -17,13 +17,18 @@ import { Journal } from '../src/main/journal'
 /**
  * Flies one Ollama model several times with each harness, on the same map and with
  * the same mission, then compares the flights. See docs/harness-protocol.md.
+ *
+ * With --against, compares two missions with one harness instead.
  */
 
 const USAGE = `npm run compare -- --model <name> [options]
 
   --model <name>        Ollama model, as in "ollama list"
-  --flights <number>    Flights with each harness (default: 5)
+  --flights <number>    Flights in each group (default: 5)
   --mission <text>      Default: the default mission of the app
+  --against <text>      Compare two missions instead of the harnesses: this is the other one
+  --harness <name>      With --against: simple or assisted (default: assisted)
+  --test <measure>      Test the difference on this measure, chosen before flying
   --guardrail <mode>    observe (default) or block
   --no-thinking         Ask the model to answer without reasoning first: quicker
   --size <number>       Cells per side of the grid (default: 6)
@@ -37,6 +42,9 @@ const { values } = parseArgs({
     model: { type: 'string' },
     flights: { type: 'string', default: '5' },
     mission: { type: 'string', default: DEFAULT_MISSION },
+    against: { type: 'string' },
+    harness: { type: 'string' },
+    test: { type: 'string' },
     guardrail: { type: 'string', default: 'observe' },
     'no-thinking': { type: 'boolean', default: false },
     size: { type: 'string', default: '6' },
@@ -55,17 +63,40 @@ if (values.help) {
   console.log(USAGE)
   process.exit()
 }
-const { model, mission, guardrail } = values
+const { model, mission, against, guardrail, harness: only } = values
 if (!model && !(values.report && values.out)) fail('Choose a model.')
 if (guardrail !== 'observe' && guardrail !== 'block') fail('Unknown guardrail mode.')
+if (only !== undefined && only !== 'simple' && only !== 'assisted') fail('Unknown harness.')
+if (only !== undefined && against === undefined) fail('--harness needs --against.')
+if (against !== undefined && !against.trim()) fail('The other mission is empty.')
+const tested = NUMBERS.find((measure) => measure === values.test)
+if (values.test !== undefined && !tested) fail(`--test must be one of ${NUMBERS.join(', ')}.`)
 const thinking = !values['no-thinking']
-const perHarness = Number(values.flights)
-if (!Number.isInteger(perHarness) || perHarness < 1) fail('--flights must be a whole number.')
+const perGroup = Number(values.flights)
+if (!Number.isInteger(perGroup) || perGroup < 1) fail('--flights must be a whole number.')
 
 const folder = resolve(values.out ?? join('experiments', model!.replaceAll(/[^\w.-]+/g, '-')))
 const journal = new Journal(folder, join(folder, 'none'))
 
-async function fly(harness: Harness): Promise<FleetLine[]> {
+interface Group {
+  name: string
+  harness: Harness
+  mission: string
+}
+
+const fixed = (only ?? 'assisted') as Harness
+const groups: [Group, Group] =
+  against === undefined
+    ? [
+        { name: 'simple', harness: 'simple', mission },
+        { name: 'assisted', harness: 'assisted', mission },
+      ]
+    : [
+        { name: 'mission 1', harness: fixed, mission },
+        { name: 'mission 2', harness: fixed, mission: against },
+      ]
+
+async function fly({ harness, mission }: Group): Promise<FleetLine[]> {
   const map = createMap(Number(values.size), Number(values.size))
   const startedAt = new Date().toISOString()
   const id = `${startedAt.slice(0, 19).replaceAll(':', '-')}-${randomUUID().slice(0, 8)}`
@@ -117,12 +148,12 @@ async function fly(harness: Harness): Promise<FleetLine[]> {
 }
 
 if (!values.report) {
-  const total = perHarness * 2
+  const total = perGroup * 2
   console.log(`${total} flights of ${model}. Press Ctrl+C to stop: finished flights are kept.\n`)
   for (let index = 0; index < total; index++) {
-    const harness = harnessOf(index)
-    process.stdout.write(`${index + 1}/${total} ${harness} `)
-    const lines = await fly(harness)
+    const group = alternate(index, ...groups)
+    process.stdout.write(`${index + 1}/${total} ${group.name} `)
+    const lines = await fly(group)
     const result = lines.find((line) => line.type === 'result')
     const [measures] = measureFlight(lines)
     if (result?.type !== 'result' || !measures) throw new Error('The flight has no result.')
@@ -144,4 +175,6 @@ const flights = saved.reverse().flatMap(measureFlight).filter(({ outcome }) => o
 if (flights.length === 0) fail(`No flight to compare in ${folder}.`)
 const csv = join(folder, 'summary.csv')
 writeFileSync(csv, toCsv(flights))
-console.log(`\n${summarize(flights)}\n\nOne line per flight: ${csv}`)
+console.log(`\n${summarize(flights)}\n`)
+if (tested) console.log(`${testMeasure(flights, tested)}\n`)
+console.log(`One line per flight: ${csv}`)

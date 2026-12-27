@@ -34,7 +34,7 @@ export interface FlightMeasures {
   landed: boolean
 }
 
-const NUMBERS = [
+export const NUMBERS = [
   'decisions',
   'secondsPerDecision',
   'minutes',
@@ -101,8 +101,8 @@ export function median(values: readonly number[]): number {
     : (sorted[middle - 1]! + sorted[middle]!) / 2
 }
 
-/** One group per harness and set of conditions, with "median (lowest to highest)" for each measure. */
-export function summarize(flights: readonly FlightMeasures[]): string {
+/** One group per harness and set of conditions. */
+function groupFlights(flights: readonly FlightMeasures[]): Map<string, FlightMeasures[]> {
   const groups = new Map<string, FlightMeasures[]>()
   for (const flight of flights) {
     const { model, harness, guardrail, grid, mission, thinking } = flight
@@ -110,7 +110,12 @@ export function summarize(flights: readonly FlightMeasures[]): string {
     const key = `${conditions}\n${harness} harness`
     groups.set(key, [...(groups.get(key) ?? []), flight])
   }
-  const blocks = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, group]) => {
+  return new Map([...groups].sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/** One group per harness and set of conditions, with "median (lowest to highest)" for each measure. */
+export function summarize(flights: readonly FlightMeasures[]): string {
+  const blocks = [...groupFlights(flights)].map(([name, group]) => {
     const rows = NUMBERS.map((measure) => {
       const values = group.map((flight) => flight[measure])
       const [middle, low, high] = [median(values), Math.min(...values), Math.max(...values)].map(
@@ -149,6 +154,55 @@ export function toCsv(flights: readonly FlightMeasures[]): string {
   return `${[columns.join(','), ...rows].join('\n')}\n`
 }
 
-/** simple, assisted, assisted, simple, and again, so that a computer that heats up slows both. */
-export const harnessOf = (index: number): Harness =>
-  [0, 3].includes(index % 4) ? 'simple' : 'assisted'
+/** first, second, second, first, and again, so that a computer that heats up slows both. */
+export const alternate = <T>(index: number, first: T, second: T): T =>
+  [0, 3].includes(index % 4) ? first : second
+
+/**
+ * Exact two-sided Mann-Whitney test, ties included: how often a random split of the same
+ * values would set the two groups at least as far apart.
+ */
+export function mannWhitney(a: readonly number[], b: readonly number[]): number {
+  const all = [...a, ...b]
+  // Twice the mean rank of each value, so that ties stay whole numbers.
+  const ranks = all.map(
+    (value) =>
+      2 * all.filter((other) => other < value).length + all.filter((other) => other === value).length + 1,
+  )
+  const sum = ranks.slice(0, a.length).reduce((total, rank) => total + rank, 0)
+  const expected = a.length * (all.length + 1)
+
+  // ways[n] counts, for each sum, the choices of n values that reach it.
+  const ways = Array.from({ length: a.length + 1 }, () => new Map<number, number>())
+  ways[0]!.set(0, 1)
+  for (const rank of ranks) {
+    for (let size = a.length; size > 0; size--) {
+      for (const [partial, count] of ways[size - 1]!) {
+        const total = partial + rank
+        ways[size]!.set(total, (ways[size]!.get(total) ?? 0) + count)
+      }
+    }
+  }
+  let extreme = 0
+  let every = 0
+  for (const [total, count] of ways[a.length]!) {
+    every += count
+    if (Math.abs(total - expected) >= Math.abs(sum - expected)) extreme += count
+  }
+  return extreme / every
+}
+
+/** The result of the test on one measure. Only makes sense with two groups. */
+export function testMeasure(
+  flights: readonly FlightMeasures[],
+  measure: (typeof NUMBERS)[number],
+): string {
+  const [a, b, ...others] = [...groupFlights(flights).values()]
+  if (!a || !b || others.length > 0) return `No test on ${measure}: it needs exactly two groups.`
+  const p = mannWhitney(
+    a.map((flight) => flight[measure]),
+    b.map((flight) => flight[measure]),
+  )
+  const sizes = `${a.length} and ${b.length} flights`
+  return `Mann-Whitney test on ${measure}, ${sizes}: p ${p < 0.001 ? '< 0.001' : `= ${p.toFixed(3)}`}`
+}
