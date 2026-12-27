@@ -25,6 +25,7 @@ const USAGE = `npm run compare -- --model <name> [options]
   --flights <number>    Flights with each harness (default: 5)
   --mission <text>      Default: the default mission of the app
   --guardrail <mode>    observe (default) or block
+  --no-thinking         Ask the model to answer without reasoning first: quicker
   --size <number>       Cells per side of the grid (default: 6)
   --out <folder>        Where the flights are saved (default: experiments/<model>)
   --report              Do not fly: only compare the flights already in the folder`
@@ -37,6 +38,7 @@ const { values } = parseArgs({
     flights: { type: 'string', default: '5' },
     mission: { type: 'string', default: DEFAULT_MISSION },
     guardrail: { type: 'string', default: 'observe' },
+    'no-thinking': { type: 'boolean', default: false },
     size: { type: 'string', default: '6' },
     out: { type: 'string' },
     report: { type: 'boolean', default: false },
@@ -56,6 +58,7 @@ if (values.help) {
 const { model, mission, guardrail } = values
 if (!model && !(values.report && values.out)) fail('Choose a model.')
 if (guardrail !== 'observe' && guardrail !== 'block') fail('Unknown guardrail mode.')
+const thinking = !values['no-thinking']
 const perHarness = Number(values.flights)
 if (!Number.isInteger(perHarness) || perHarness < 1) fail('--flights must be a whole number.')
 
@@ -77,12 +80,22 @@ async function fly(harness: Harness): Promise<FleetLine[]> {
   const radio = new Radio(1)
   const world = new GridWorld(map, airspace)
   const flight = new Flight({
-    header: { id, startedAt, mission, pilot: 'ollama', model, guardrailMode, harness },
+    header: {
+      id,
+      startedAt,
+      mission,
+      pilot: 'ollama',
+      model,
+      guardrailMode,
+      harness,
+      ...(!thinking && { thinking }),
+    },
     world,
     guardrail: new Guardrail(map, guardrailMode),
     agent: new LlmPilot(
       new OllamaConversation({
         model: model!,
+        thinking,
         transport: localOllama(),
         ...pilotBrief(map, mission, undefined, harness),
       }),

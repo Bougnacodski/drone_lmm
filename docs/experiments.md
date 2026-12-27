@@ -98,7 +98,7 @@ Each file is in JSON Lines format:
 | Line | `type` | Contents |
 |---|---|---|
 | First | `fleet` | Mission, number of drones, and the assistant of the central when there is one |
-| One per drone | `header` | Mission with its own orders, pilot, model, server, guardrail mode, harness, map and starting state |
+| One per drone | `header` | Mission with its own orders, pilot, model, server, guardrail mode, harness, `thinking` when it was turned off, map and starting state |
 | One per turn | `turn` | Observation, decision, verdict of the guardrail, result, state of the world, scores and tokens so far. Also `decisionMs`, the time that the pilot took, or `by` when the autopilot gave the command |
 | One per action | `central` | A zone, a message, a wait or an emergency stop, `by` the `operator` or the `central` |
 | One per drone | `result` | Outcome, scores, number of decisions and their time, violations, entries into the no-fly zone, report and tokens. Also `signs`, read and in total, when the map has some |
