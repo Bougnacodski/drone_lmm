@@ -16,6 +16,10 @@ Everything else is the same: instructions, mission, map, battery, score, and the
 
 It never enters the no-fly zone on its way. If the pilot chooses a cell inside it, the autopilot tries to go there, and the guardrail records the attempt.
 
+Before a trip that the battery cannot cover, landing included, the autopilot gives the length of the way and hands the controls back. If the pilot chooses the same cell again, it goes. Running out of battery is then a choice, not a surprise.
+
+> **Do not mix versions.** The first version of the assisted harness, merged in pull request 7, did not give this warning. If you flew with it, start again in a new folder with `--out`, and fly both harnesses again.
+
 ## What to expect
 
 Write your own predictions before the first flight. These are the ones of this protocol:
