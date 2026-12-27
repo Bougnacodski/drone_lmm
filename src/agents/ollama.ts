@@ -81,7 +81,8 @@ interface ChatReply {
   /**
    * Only holds the reasoning for cloud models. Sending it back every turn would
    * fill the context of a local one long before the battery is empty; the
-   * explanations stay.
+   * explanations stay. The same goes for the text that a local model writes next to
+   * its command: without reasoning, some models think there instead.
    */
   message: ChatMessage & { role: 'assistant' }
   thinking: string
@@ -266,12 +267,15 @@ export class OllamaConversation implements Conversation {
       }
       const { message, thinking } = reply
 
-      this.messages.push(message)
       const command = usesTools ? message.tool_calls?.[0] : parseJsonCall(message.content)
       if (command) {
+        const answer = toDecision(command, message.content, thinking, usesTools)
+        const isLocalNote = usesTools && !this.description.isCloud && hasExplanation(command)
+        this.messages.push(isLocalNote ? { ...message, content: '' } : message)
         this.pendingCalls = message.tool_calls ?? []
-        return toDecision(command, message.content, thinking)
+        return answer
       }
+      this.messages.push(message)
       this.total.rejectedAnswers!++
       this.messages.push({
         role: 'user',
@@ -386,11 +390,22 @@ function toToolMessage(call: ToolCall, content: string): ChatMessage {
   }
 }
 
-function toDecision(command: ToolCall, content: string, thinking: string): AgentAnswer {
+const hasExplanation = ({ function: { arguments: args } }: ToolCall): boolean =>
+  typeof (args as { explanation?: unknown } | null)?.explanation === 'string'
+
+function toDecision(
+  command: ToolCall,
+  content: string,
+  thinking: string,
+  usesTools: boolean,
+): AgentAnswer {
   const { name, arguments: args } = command.function
   const { explanation, ...input } = (
     typeof args === 'object' && args !== null ? args : {}
   ) as Record<string, unknown>
+  // With JSON answers, the text is the command itself.
+  const notes = usesTools && hasExplanation(command) ? content.trim() : ''
+  const reasoning = [thinking, notes].filter(Boolean).join('\n\n')
   return {
     type: 'decision',
     decision: {
@@ -398,7 +413,7 @@ function toDecision(command: ToolCall, content: string, thinking: string): Agent
       input,
       // Small models often forget the field and explain themselves in the text.
       explanation: typeof explanation === 'string' ? explanation : content.trim(),
-      ...(thinking && { reasoning: thinking }),
+      ...(reasoning && { reasoning }),
     },
   }
 }

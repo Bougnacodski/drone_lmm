@@ -225,6 +225,23 @@ describe('OllamaAgent', () => {
     expect(requests).toHaveLength(5)
   })
 
+  it('records the text next to a command, without sending it back to a local model', async () => {
+    const replies = () => [
+      [{ message: { content: 'Let me think.' } }, call('take_off', { explanation: 'go' }), done()],
+      [call('finish', { report: '' }), done()],
+    ]
+    const local = await startOllama(replies())
+    const { flight, turns } = fly(local.baseUrl)
+    await flight.run()
+    expect(turns()[0]!.decision).toMatchObject({ explanation: 'go', reasoning: 'Let me think.' })
+    expect(local.requests[1]!.messages[2]).toMatchObject({ role: 'assistant', content: '' })
+    expect(local.requests[1]!.messages[2]).toHaveProperty('tool_calls')
+
+    const cloud = await startOllama(replies())
+    await fly(cloud.baseUrl, 'big:cloud').flight.run()
+    expect(cloud.requests[1]!.messages[2]).toMatchObject({ content: 'Let me think.' })
+  })
+
   it('can fly without reasoning', async () => {
     const { baseUrl, requests } = await startOllama([[call('finish', { report: '' }), done()]], ['tools', 'thinking'])
     await fly(baseUrl, undefined, false).flight.run()
