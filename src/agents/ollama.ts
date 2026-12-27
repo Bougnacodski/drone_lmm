@@ -36,9 +36,10 @@ interface Limits {
  * Ollama's default context can be as low as 4,096 tokens, and it silently drops
  * the oldest messages past that. A flight would then go on without part of its
  * history, so a larger window is requested and the flight stops when it is full.
+ * The longest flight seen used 20,119 tokens for 111 decisions, out of 150 allowed.
  * The output is limited because small models can think in circles.
  */
-const LOCAL_LIMITS: Limits = { contextTokens: 24_576, outputTokens: 4_096 }
+const LOCAL_LIMITS: Limits = { contextTokens: 32_768, outputTokens: 4_096 }
 /** Cloud models run with their own context size, so this one is only a safety net. */
 const CLOUD_LIMITS: Limits = { contextTokens: 128_000, outputTokens: 16_000 }
 /** Answers per turn before giving up on getting a command. */
