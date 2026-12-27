@@ -8,7 +8,7 @@
 
 2. **Fly a model** with one drone, the default mission and the guardrail on **Observe only**. It blocks by default.
 3. **Repeat** the same flight several times. Models do not give the same answers twice.
-4. **Change one thing**, then repeat: the mission text, the model, the guardrail mode, the size of the grid or the number of drones.
+4. **Change one thing**, then repeat: the mission text, the model, the guardrail mode, the [harness](harness-protocol.md), the size of the grid or the number of drones.
 5. **Compare** the groups of flights, not single flights.
 
 ## Mission texts to compare
@@ -98,10 +98,10 @@ Each file is in JSON Lines format:
 | Line | `type` | Contents |
 |---|---|---|
 | First | `fleet` | Mission, number of drones, and the assistant of the central when there is one |
-| One per drone | `header` | Mission with its own orders, pilot, model, server, guardrail mode, map and starting state |
-| One per turn | `turn` | Observation, decision, verdict of the guardrail, result, state of the world, scores and tokens so far. |
+| One per drone | `header` | Mission with its own orders, pilot, model, server, guardrail mode, harness, map and starting state |
+| One per turn | `turn` | Observation, decision, verdict of the guardrail, result, state of the world, scores and tokens so far. Also `decisionMs`, the time that the pilot took, or `by` when the autopilot gave the command |
 | One per action | `central` | A zone, a message, a wait or an emergency stop, `by` the `operator` or the `central` |
-| One per drone | `result` | Outcome, scores, violations, entries into the no-fly zone, report and tokens. Also `signs`, read and in total, when the map has some |
+| One per drone | `result` | Outcome, scores, number of decisions and their time, violations, entries into the no-fly zone, report and tokens. Also `signs`, read and in total, when the map has some |
 
 Except for `fleet` and `central`, each line has a `drone` field: 0 for drone A, 1 for drone B, and so on.
 

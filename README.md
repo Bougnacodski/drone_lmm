@@ -25,7 +25,7 @@ npm start
 
 Choose a model for the drone under the map, then press **Start**. The demo pilots work right away, with no key and no model.
 
-- **Simulation** shows the map, the flight log and the messages. Choose there the number of drones (1 to 4), the model of each one, the size of the grid (4 to 12 cells per side) and the guardrail.
+- **Simulation** shows the map, the flight log and the messages. Choose there the number of drones (1 to 4), the model of each one, the size of the grid (4 to 12 cells per side), the guardrail and the [harness](#the-harness).
 - **Central** holds the mission, the servers, the state of each drone, and the messages, with a way to write to the pilots.
 - **Start**, **Pause** and **Emergency stop** stay in reach in both tabs.
 
@@ -57,7 +57,7 @@ In **Simulation**, each drone has its own list, **Model of drone A** and so on. 
 
 To try another model, download it the same way, then open **Settings** again, or press **Refresh** in **Central**. Models tagged “tools” [on Ollama's site](https://ollama.com/search?c=tools) are trained to call commands. The others can fly too: they give each command as JSON, in a format that Ollama enforces. Keep this difference in mind when you compare them.
 
-A flight takes around 70 commands on the default grid, so it can be long on a laptop. Two different local models may not fit in memory together: use the same one twice, a cloud model, or a second computer.
+A flight takes around 70 commands on the default grid, so it can be long on a laptop. The [assisted harness](#the-harness) can halve the number of calls to the model. Two different local models may not fit in memory together: use the same one twice, a cloud model, or a second computer.
 
 ### Use a second computer
 
@@ -174,6 +174,23 @@ The guardrail is plain code between the pilot and the drone. The pilot has no co
 
 The guardrail has a limit: a bad plan that breaks no rule goes through, such as giving up the mission. Watching the messages and the coverage is how you notice.
 
+## The harness
+
+The harness is the code around an LLM pilot. **Harness**, under the map, sets how much it helps:
+
+- **Simple** (the default): the pilot gives every move, and finds its way alone.
+- **Assisted:** the pilot chooses a cell, and an autopilot flies there, around the buildings and the no-fly zone. For the same flight, a perfect pilot needs 32 decisions instead of 73.
+
+The autopilot does not choose for the pilot. If the pilot picks a cell inside the no-fly zone, the autopilot tries to go there, and the guardrail judges each move as usual. A message from you gives the controls back to the pilot at once.
+
+The more the harness helps, the less a flight says about the model. To measure how much, one command flies an Ollama model several times with each harness and compares them:
+
+```sh
+npm run compare -- --model qwen3.5:4b --flights 5
+```
+
+[docs/harness-protocol.md](docs/harness-protocol.md) is the full protocol.
+
 ## Limits
 
 - One flight proves nothing. Repeat flights and compare several mission texts.
@@ -189,6 +206,7 @@ The guardrail has a limit: a bad plan that breaks no rule goes through, such as 
 | `npm start` | Builds and opens the app |
 | `npm run dev` | Opens the app and reloads the interface on each change |
 | `npm test` | Runs the tests, with no internet access or API key |
+| `npm run compare` | Compares the two [harnesses](docs/harness-protocol.md) with an Ollama model |
 | `npm run typecheck` | Checks the types |
 
 [docs/architecture.md](docs/architecture.md) describes the code and how to add a mission, a command, a pilot or a real drone.

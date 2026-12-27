@@ -13,6 +13,7 @@ export class Radio {
   link(drone: DroneIndex): RadioLink {
     return {
       send: (to, text) => this.send(drone, to, text),
+      hasMessages: () => this.inboxes[drone]!.length > 0,
       receive: () => this.inboxes[drone]!.splice(0),
     }
   }

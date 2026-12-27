@@ -12,6 +12,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite build && electron-vite preview",
+    "compare": "vite build --ssr scripts/compare.ts --outDir out/compare --logLevel error && node out/compare/compare.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

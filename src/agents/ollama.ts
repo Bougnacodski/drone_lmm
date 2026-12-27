@@ -127,10 +127,12 @@ const describeJsonCalls = (specs: readonly CommandSpec[]): string =>
   ].join('\n')
 
 /** With a field, so that the model sees where the input goes. */
-const exampleOf = (specs: readonly CommandSpec[]): object =>
-  specs.some(({ name }) => name === 'move')
-    ? { tool: 'move', input: { direction: 'north' } }
-    : { tool: 'send_message', input: { to: 'all', text: 'Hello.' } }
+function exampleOf(specs: readonly CommandSpec[]): object {
+  const has = (tool: string): boolean => specs.some(({ name }) => name === tool)
+  if (has('move')) return { tool: 'move', input: { direction: 'north' } }
+  if (has('go_to')) return { tool: 'go_to', input: { x: 0, y: 0, photo: false } }
+  return { tool: 'send_message', input: { to: 'all', text: 'Hello.' } }
+}
 
 /** Older models may write their reasoning, or a few words, around the object. */
 function parseJsonCall(content: string): ToolCall | undefined {

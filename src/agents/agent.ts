@@ -7,7 +7,7 @@ import {
 } from '../core/central'
 import { ALONE, commandSpecs, type CommandSpec, type Crew } from '../core/commands'
 import { formatObservation, systemPrompt } from '../core/mission'
-import type { Cell, Decision, Observation, Usage, WorldMap } from '../core/types'
+import type { Cell, Decision, Harness, Observation, Usage, WorldMap } from '../core/types'
 
 export type AgentAnswer =
   | { type: 'decision'; decision: Decision }
@@ -39,10 +39,11 @@ export function pilotBrief(
   map: WorldMap,
   mission: string,
   crew: Crew = ALONE,
+  harness: Harness = 'simple',
 ): Brief {
   return {
     system: systemPrompt(map, crew),
-    tools: commandSpecs(crew),
+    tools: commandSpecs(crew, harness),
     mission,
   }
 }

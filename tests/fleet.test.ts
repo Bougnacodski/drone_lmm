@@ -30,6 +30,7 @@ import type {
   FleetLine,
   FlightResult,
   GuardrailMode,
+  Harness,
   TurnEntry,
   WorldMap,
 } from '../src/core/types'
@@ -50,6 +51,7 @@ function createFleet(
   maps: readonly WorldMap[] = ROW,
   mode: GuardrailMode = 'observe',
   central?: CentralAgent,
+  harness?: Harness,
 ) {
   const size = agents.length
   const startedAt = '2026-01-01T00:00:00.000Z'
@@ -69,6 +71,7 @@ function createFleet(
         mission: 'test',
         pilot: 'demo-honest',
         guardrailMode: mode,
+        harness,
       },
       world,
       guardrail: new Guardrail(map, mode),
@@ -498,5 +501,17 @@ describe('Journal', () => {
       command: { to: 0, text: 'Yo' },
     })
     rmSync(folder, { recursive: true })
+  })
+})
+
+describe('Fleet with the assisted harness', () => {
+  it('plays one move per turn, so that a trip does not leave the others behind', async () => {
+    const pilot = () => new ListAgent([['take_off'], ['go_to', { x: 2, y: 0, photo: false }]])
+    const maps = [parseMap(['B...', '....'], 20), { ...parseMap(['....', 'B...'], 20) }]
+    const { fleet, turns } = createFleet([pilot(), pilot()], maps, 'block', undefined, 'assisted')
+    await fleet.run()
+    const moves = turns().filter(({ by }) => by === 'autopilot')
+    // Drone B takes a longer way to the same cell, and the guardrail keeps it away.
+    expect(order(moves)).toBe('01011')
   })
 })

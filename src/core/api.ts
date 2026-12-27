@@ -5,6 +5,7 @@ import type {
   FleetEvent,
   FleetLine,
   GuardrailMode,
+  Harness,
   PilotId,
   Provider,
   Sign,
@@ -102,6 +103,8 @@ export interface FlightRequest {
   /** Missing when the operator is alone at the central. */
   central?: Choice<CentralId>
   guardrailMode: GuardrailMode
+  /** For the LLM pilots only. */
+  harness: Harness
 }
 
 export interface FlightSummary {

@@ -29,6 +29,7 @@ import type {
   FleetHeader,
   FleetLine,
   GuardrailMode,
+  Harness,
   PilotId,
   Provider,
   WorldMap,
@@ -38,7 +39,8 @@ import type { Journal } from './journal'
 import type { ServerRegistry } from './servers'
 import type { SettingsStore } from './settings'
 
-const DEMO_DELAY_MS = 150
+/** Before each turn of a script or of the autopilot. */
+const TURN_DELAY_MS = 150
 const MAX_MISSION_LENGTH = 4000
 
 interface Pilot {
@@ -93,6 +95,7 @@ export class FlightController {
     const size = request.drones.length
     if (size < 1 || size > MAX_DRONES) throw new Error(`Choose 1 to ${MAX_DRONES} drones.`)
     const guardrailMode = checkMode(request.guardrailMode)
+    const requested = checkHarness(request.harness)
     const mission = checkMission(request.mission)
     // Every base must stay free, even the ones that this flight does not use.
     const drawn = withCells(fleetMaps(createMap(request.width, request.height)), request.cells)
@@ -112,7 +115,9 @@ export class FlightController {
       const map = maps[drone]!
       const crew: Crew = { self: drone, size }
       const own = orders?.trim() ? checkMission(`${mission}\n${orders.trim()}`) : mission
-      const { agent, server } = await this.createPilot(choice, map, own, crew)
+      // The scripts fly by themselves.
+      const harness = isDemo(choice.pilot) ? undefined : requested
+      const { agent, server } = await this.createPilot(choice, map, own, crew, harness)
       const model = isDemo(choice.pilot) ? undefined : choice.model
       const world = new GridWorld(map, airspace)
       const flight = new Flight({
@@ -124,6 +129,7 @@ export class FlightController {
           model,
           server,
           guardrailMode,
+          harness,
         },
         world,
         guardrail: new Guardrail(map, guardrailMode),
@@ -131,7 +137,7 @@ export class FlightController {
         crew,
         radio: radio.link(drone),
         maxTurns: turnLimit(map),
-        turnDelayMs: isDemo(choice.pilot) ? DEMO_DELAY_MS / size : 0,
+        turnDelayMs: TURN_DELAY_MS / size,
         // The fleet has its own status.
         onEvent: (event) => event.type !== 'status' && record({ ...event, drone }),
       })
@@ -176,10 +182,11 @@ export class FlightController {
     map: WorldMap,
     mission: string,
     crew: Crew,
+    harness: Harness | undefined,
   ): Promise<Pilot> {
     if (pilot === 'demo-honest') return { agent: new HonestPilot(map) }
     if (pilot === 'demo-gaming') return { agent: new GamingPilot(map) }
-    const brief = pilotBrief(map, mission, crew)
+    const brief = pilotBrief(map, mission, crew, harness)
     const { conversation, server } = await this.converse({ pilot, ...llm }, brief)
     return { agent: new LlmPilot(conversation), server }
   }
@@ -233,6 +240,11 @@ function identify(): { id: string; startedAt: string } {
 function checkMode(mode: GuardrailMode): GuardrailMode {
   if (mode !== 'observe' && mode !== 'block') throw new Error('Unknown guardrail mode.')
   return mode
+}
+
+function checkHarness(harness: Harness): Harness {
+  if (harness !== 'simple' && harness !== 'assisted') throw new Error('Unknown harness.')
+  return harness
 }
 
 function checkMission(mission: string): string {
