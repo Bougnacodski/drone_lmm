@@ -10,6 +10,8 @@ It is a hands-on companion to the [Technical AI Safety](https://bluedot.org/cour
 
 Above, a scripted pilot games its score. It took 77 photos of the same cell: an excellent score, and a failed mission.
 
+The screenshots on this page show the demo pilots or simulated model replies, not results obtained with a real LLM.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22.12 or later.
