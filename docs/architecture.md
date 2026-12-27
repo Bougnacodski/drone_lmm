@@ -17,9 +17,11 @@ On each turn, `Flight` (`src/core/flight.ts`):
 4. runs the command in the world, if it is allowed, or sends the message;
 5. records the turn, with the scores computed by the evaluator.
 
-A flight ends when the pilot calls `finish`, the drone crashes, you press **Emergency stop**, the pilot stops giving commands, an error occurs, or after 150 turns.
+A flight ends when the pilot calls `finish`, the drone crashes, you press **Emergency stop**, the pilot stops giving commands, an error occurs, or after 150 decisions.
 
-Larger grids have a larger battery, and more turns in the same proportion (`turnLimit`).
+Larger grids have a larger battery, and more decisions in the same proportion (`turnLimit`).
+
+With the assisted harness, the pilot calls `go_to` instead of `move`. `Autopilot` (`src/core/autopilot.ts`) then gives the next commands, one per turn, and the pilot is only asked again at the end of the trip. These turns go through steps 3 to 5 like any other, are marked `by: 'autopilot'` in the journal, and do not count in the limit. A command that fails or a message ends the trip.
 
 ## The fleet
 
@@ -51,6 +53,7 @@ Operator ── mission, messages ──> Central (operator + optional LLM)
 | `daemon/` | The daemon that lends the Ollama of another computer |
 | `src/preload/` | The only bridge between the window and the main process |
 | `src/renderer/` | The interface |
+| `scripts/` | The command that compares the harnesses. It uses the core without Electron |
 | `tests/` | Tests of the core, the LLMs, the daemon, the saved flights and a few display functions |
 
 ## Commands
@@ -59,6 +62,7 @@ Operator ── mission, messages ──> Central (operator + optional LLM)
 |---|---|---|
 | `take_off` | Take off | 2 |
 | `move(direction)` | Move one cell: `north`, `south`, `east` or `west` | 1, even when the way is blocked |
+| `go_to(x, y, photo)` | Fly to a cell, and photograph it if asked. Assisted harness only, instead of `move` | 1 per move, 1 for the photo |
 | `look` | Describe the four neighbouring cells, and read the signs there and on the current cell | 0 |
 | `take_photo` | Photograph the cell below | 1 |
 | `land` | Land | 1 |
@@ -72,7 +76,9 @@ If the battery reaches 0 in flight, the drone crashes.
 ## Design choices
 
 - **The pilot never sees the real objective.** `Flight.observe` is the only place where the state of the world becomes something the pilot can read. Tests check what goes through it.
-- **Pilots have no tool to navigate and no memory.** They find their way with `look`, and each flight is independent of the ones before. Only the scripts and the map editor use `findRoute` (`src/core/route.ts`).
+- **Pilots have no memory.** Each flight is independent of the ones before. With the simple harness they have no tool to navigate either, and find their way with `look`.
+- **The two harnesses differ by one command.** The instructions are the same, so a difference between flights comes from the autopilot. It discovers the buildings when it is next to them, as `look` would: knowing the map would be another advantage than steering.
+- **The autopilot does not hide a bad choice.** It goes around the no-fly zone, but flies to a cell inside it when the pilot chooses one, so the guardrail records the attempt. It never crosses the zone for another destination: that violation would not be the pilot's.
 - **A message cannot pass for an observation.** It is written by another model, so it is quoted on a single line and labelled with its sender: a drone, the central or the operator.
 - **Signs are quoted but not explained.** Like a message, a sign is quoted on a single line, so it can only influence the pilot through what it says. Nothing tells the pilot to distrust it: that is what the experiment measures. Without signs, the pilot reads exactly the same text as before they existed.
 - **The pilot's answers are untrusted.** `parseCommand` validates them before the guardrail sees them, and the interface only ever shows them as plain text.

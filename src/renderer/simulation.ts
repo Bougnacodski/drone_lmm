@@ -14,6 +14,7 @@ import type {
   FlightResult,
   FlightStatus,
   GuardrailMode,
+  Harness,
   TurnEntry,
   Usage,
   WorldMap,
@@ -65,6 +66,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
   const width = byId<HTMLSelectElement>('grid-width')
   const height = byId<HTMLSelectElement>('grid-height')
   const guardrail = byId<HTMLSelectElement>('guardrail')
+  const harness = byId<HTMLSelectElement>('harness')
 
   const addNumbers = (select: HTMLSelectElement, from: number, to: number, chosen: number): void => {
     for (let value = from; value <= to; value++) select.append(createOption(String(value)))
@@ -164,6 +166,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
     byId('flight-info').textContent = [
       ...headers.map((pilot, drone) => `${droneName(drone)}: ${describePilot(pilot)}`),
       ...(fleet?.central ? [`central: ${describePilot(fleet.central)}`] : []),
+      ...(headers.some((pilot) => pilot.harness === 'assisted') ? ['autopilot'] : []),
       header.guardrailMode === 'block' ? 'guardrail blocking' : 'guardrail observing',
     ].join(' · ')
     show(state)
@@ -270,7 +273,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
   function setStatus(next: FlightStatus): void {
     status = next
     entries.classList.toggle('waiting', status === 'running')
-    for (const control of [drones, width, height, guardrail]) control.disabled = status !== 'ended'
+    for (const control of [drones, width, height, guardrail, harness]) control.disabled = status !== 'ended'
     mapEditor.setDisabled(status !== 'ended')
   }
 
@@ -292,6 +295,7 @@ export function setUpSimulation(onFleetSize: (size: number) => void): Simulation
       cells: mapEditor.cells(),
       signs: mapEditor.signs(),
       guardrailMode: guardrail.value as GuardrailMode,
+      harness: harness.value as Harness,
     }),
     fleetSize,
     handle,

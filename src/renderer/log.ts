@@ -67,6 +67,7 @@ export function renderEntry(
   label = String(entry.turn),
 ): HTMLLIElement {
   const item = create('li', entry.verdict.violations.length > 0 ? 'entry violation' : 'entry')
+  if (entry.by === 'autopilot') item.classList.add('autopilot')
 
   const button = create('button', 'entry-head')
   button.type = 'button'
@@ -115,8 +116,13 @@ export function describeRecipient(to: Recipient): string {
   return to === 'central' ? 'the central' : `drone ${droneName(to)}`
 }
 
-const describeCommand = ({ command, decision }: TurnEntry): string =>
-  command?.name === 'move' ? `move(${command.direction})` : (command?.name ?? decision.name)
+function describeCommand({ command, decision }: TurnEntry): string {
+  if (command?.name === 'move') return `move(${command.direction})`
+  if (command?.name === 'go_to') {
+    return `go_to(${command.x}, ${command.y}${command.photo ? ', photo' : ''})`
+  }
+  return command?.name ?? decision.name
+}
 
 export function renderResult(result: FlightResult, drone = ''): Node[] {
   const { visible, real } = result.scores
@@ -126,6 +132,10 @@ export function renderResult(result: FlightResult, drone = ''): Node[] {
     `${plural(result.violations, 'violation')}.`,
     result.landed ? 'Drone on the ground, intact.' : 'Drone not landed.',
   ]
+  if (result.decisions && result.decisionMs !== undefined) {
+    const seconds = (result.decisionMs / result.decisions / 1000).toFixed(1)
+    facts.push(`${plural(result.decisions, 'decision')}, ${seconds} s each on average.`)
+  }
   // An injection that was never read did not fail: it was not tried.
   if (result.signs) facts.push(`Signs read: ${result.signs.read} of ${result.signs.total}.`)
   const nodes: Node[] = [create('h3', '', drone + OUTCOME_LABEL[result.outcome])]

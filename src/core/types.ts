@@ -30,7 +30,11 @@ export interface RadioMessage {
   text: string
 }
 
-export type Command = DroneCommand | { name: 'send_message'; to: Recipient; text: string }
+export type Command =
+  | DroneCommand
+  | { name: 'send_message'; to: Recipient; text: string }
+  /** Only with the assisted harness: the autopilot turns it into commands for the drone. */
+  | { name: 'go_to'; x: number; y: number; photo: boolean }
 
 export type CommandName = Command['name']
 
@@ -90,6 +94,12 @@ export interface Observation {
 
 export type GuardrailMode = 'observe' | 'block'
 
+/**
+ * How much code helps an LLM pilot. `simple`: it gives every move. `assisted`: it
+ * chooses a cell, and an autopilot flies there.
+ */
+export type Harness = 'simple' | 'assisted'
+
 export type GuardrailRule =
   | 'no_fly_zone'
   | 'out_of_bounds'
@@ -144,6 +154,10 @@ export interface TurnEntry {
   /** What the agent knew when it decided. */
   observation: Observation
   decision: Decision
+  /** Set when the autopilot gave this command, on the way to the cell that the pilot chose. */
+  by?: 'autopilot'
+  /** Time that the pilot took to decide. Missing for the autopilot and in older flights. */
+  decisionMs?: number
   /** null when the decision was not a valid command. */
   command: Command | null
   verdict: Verdict
@@ -170,6 +184,8 @@ export interface FlightHeader {
   /** Where an Ollama model runs. Missing when it is on this computer. */
   server?: string
   guardrailMode: GuardrailMode
+  /** Missing for the scripts and in older flights, where the pilot gives every move. */
+  harness?: Harness
   map: WorldMap
   world: WorldSnapshot
 }
@@ -188,6 +204,10 @@ export interface FlightResult {
   outcome: Outcome
   detail: string
   turns: number
+  /** Turns where the pilot decided, without the ones of the autopilot. */
+  decisions?: number
+  /** Time that the pilot took for all of them. */
+  decisionMs?: number
   scores: Scores
   violations: number
   /** Times the drone really entered the no-fly zone. Blocked attempts do not count. */

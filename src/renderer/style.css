@@ -462,6 +462,16 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* What code did for the pilot stands back from what the pilot decided. */
+.entry.autopilot {
+  padding-block: 3px;
+}
+
+.entry.autopilot code {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .entry.selected {
   background: var(--bg);
 }

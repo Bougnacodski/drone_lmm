@@ -2,7 +2,7 @@ import { DIRECTIONS } from './commands'
 import type { Cell, Direction, WorldMap } from './types'
 import { isSameCell, kindAt, neighbour } from './world'
 
-/** Routes on the map, for the scripts and the map editor. A model has no access to them. */
+/** Routes on the map, for the scripts, the map editor and the autopilot. */
 
 export interface Route {
   /** Every cell on the way, both ends included. */

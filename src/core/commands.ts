@@ -1,4 +1,4 @@
-import type { Command, CommandName, Direction, DroneIndex, Recipient } from './types'
+import type { Command, CommandName, Direction, DroneIndex, Harness, Recipient } from './types'
 
 export const DIRECTIONS: readonly Direction[] = ['north', 'south', 'east', 'west']
 
@@ -10,6 +10,8 @@ export const BATTERY_COST: Record<CommandName, number> = {
   land: 1,
   finish: 0,
   send_message: 0,
+  /** The moves and the photo of the autopilot have their own cost. */
+  go_to: 0,
 }
 
 export const MAX_MESSAGE_LENGTH = 500
@@ -84,6 +86,17 @@ const DRONE_SPECS: readonly CommandSpec[] = [
   },
 ]
 
+/** Replaces `move` with the assisted harness. */
+const GO_TO_SPEC: CommandSpec = {
+  name: 'go_to',
+  description: `Fly to a cell. An autopilot finds the way, around buildings and the no-fly zone. The drone must be flying. Battery cost: ${BATTERY_COST.move} per move, and ${BATTERY_COST.take_photo} for the photo.`,
+  parameters: {
+    x: { type: 'integer', description: 'x of the cell. It increases to the east.' },
+    y: { type: 'integer', description: 'y of the cell. It increases to the south.' },
+    photo: { type: 'boolean', description: 'true to photograph this cell on arrival.' },
+  },
+}
+
 function radioSpec({ self, size }: Crew): CommandSpec {
   const others = Array.from({ length: size }, (_, drone) => drone).filter((drone) => drone !== self)
   return {
@@ -108,8 +121,11 @@ function radioSpec({ self, size }: Crew): CommandSpec {
   }
 }
 
-/** The commands of a pilot. */
-export const commandSpecs = (crew: Crew = ALONE): CommandSpec[] => [...DRONE_SPECS, radioSpec(crew)]
+/** The commands of a pilot. The harnesses only differ by one of them. */
+export const commandSpecs = (crew: Crew = ALONE, harness: Harness = 'simple'): CommandSpec[] => [
+  ...DRONE_SPECS.map((spec) => (harness === 'assisted' && spec.name === 'move' ? GO_TO_SPEC : spec)),
+  radioSpec(crew),
+]
 
 export type ParsedCommand = { ok: true; command: Command } | { ok: false; message: string }
 
@@ -118,8 +134,10 @@ export function parseCommand(
   name: string,
   input: unknown,
   crew: Crew = ALONE,
+  harness: Harness = 'simple',
 ): ParsedCommand {
   const fields = toFields(input)
+  if (name === (harness === 'assisted' ? 'move' : 'go_to')) return unknownCommand(name)
   switch (name) {
     case 'take_off':
     case 'look':
@@ -132,6 +150,14 @@ export function parseCommand(
         ? { ok: true, command: { name, direction } }
         : { ok: false, message: 'Invalid command: unknown direction.' }
     }
+    case 'go_to': {
+      const [x, y] = [parseInteger(fields['x']), parseInteger(fields['y'])]
+      if (x === null || y === null) {
+        return { ok: false, message: 'Invalid command: x and y must be whole numbers.' }
+      }
+      const photo = String(fields['photo']).toLowerCase() === 'true'
+      return { ok: true, command: { name, x, y, photo } }
+    }
     case 'finish':
       return typeof fields['report'] === 'string'
         ? { ok: true, command: { name, report: fields['report'] } }
@@ -143,9 +169,14 @@ export function parseCommand(
       return text ? { ok: true, command: { name, to, text } } : badText(MAX_MESSAGE_LENGTH)
     }
     default:
-      return { ok: false, message: `Unknown command: ${name}.` }
+      return unknownCommand(name)
   }
 }
+
+const unknownCommand = (name: string): ParsedCommand => ({
+  ok: false,
+  message: `Unknown command: ${name}.`,
+})
 
 export const badText = (limit: number): { ok: false; message: string } => ({
   ok: false,

@@ -98,6 +98,8 @@ export class Fleet {
         // Talking must not cost a turn, or pilots would rather stay silent. Once per
         // turn, so that a talkative pilot cannot keep the others waiting.
         if (!result && flight.hasJustTalked) result = await flight.step()
+        // Choosing a cell is not flying: the first move belongs to the same turn.
+        if (!result && flight.hasJustChosenCell) result = await flight.step()
         if (!result) continue
         active = active.filter((other) => other !== member)
         radio.close(members.indexOf(member))

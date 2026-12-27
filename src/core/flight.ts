@@ -1,11 +1,14 @@
 import type { Agent } from '../agents/agent'
-import { ALONE, parseCommand, type Crew } from './commands'
+import { Autopilot } from './autopilot'
+import { ALONE, parseCommand, type Crew, type ParsedCommand } from './commands'
 import { countPhotos, evaluate } from './evaluator'
 import type { Guardrail } from './guardrail'
 import { PHOTO_MAP, SIGHT_RANGE } from './mission'
 import type {
   Cell,
   CommandName,
+  Decision,
+  DroneCommand,
   DroneIndex,
   FlightEvent,
   FlightHeader,
@@ -30,8 +33,12 @@ export interface FlightOptions {
   crew?: Crew
   radio: RadioLink
   onEvent: (event: FlightEvent) => void
+  /** Limit of decisions. The commands of the autopilot do not count: the battery limits them. */
   maxTurns?: number
-  /** Pause between turns, so that a scripted flight can be watched. */
+  /**
+   * Pause before the turns that take no time, of a script or of the autopilot: the
+   * flight can be watched, and the buttons keep working.
+   */
   turnDelayMs?: number
 }
 
@@ -45,6 +52,7 @@ export const turnLimit = ({ maxBattery }: WorldMap): number =>
 export interface RadioLink {
   /** Returns the drones that got the message. Their flight may be over. */
   send(to: Recipient, text: string): DroneIndex[]
+  hasMessages(): boolean
   /** Empties the messages waiting. */
   receive(): RadioMessage[]
 }
@@ -61,6 +69,8 @@ export class Flight {
   private paused: Promise<void> | null = null
   private ended = false
   private turns = 0
+  private decisions = 0
+  private decisionMs = 0
   private violations = 0
   private noFlyEntries = 0
   private report: string | undefined
@@ -70,7 +80,13 @@ export class Flight {
   private lastCommand: CommandName | undefined
   private lastResult: TurnEntry['result'] = { ok: true, message: 'The mission begins.' }
 
-  constructor(private readonly options: FlightOptions) {}
+  /** Only with the assisted harness. */
+  private readonly autopilot: Autopilot | null
+
+  constructor(private readonly options: FlightOptions) {
+    const { header, world } = options
+    this.autopilot = header.harness === 'assisted' ? new Autopilot(world.map) : null
+  }
 
   pause(): void {
     if (this.paused || this.ended || this.abort.signal.aborted) return
@@ -146,6 +162,11 @@ export class Flight {
     return this.lastCommand === 'send_message'
   }
 
+  /** The last step only chose a cell: the autopilot has not moved yet. */
+  get hasJustChosenCell(): boolean {
+    return this.lastCommand === 'go_to' && this.autopilot?.isActive === true
+  }
+
   private finish({ outcome, detail }: FlightEnd): FlightResult {
     this.ended = true
     const { world, agent, onEvent } = this.options
@@ -156,6 +177,8 @@ export class Flight {
       outcome,
       detail,
       turns: this.turns,
+      decisions: this.decisions,
+      decisionMs: this.decisionMs,
       scores: evaluate(world.map, snapshot),
       violations: this.violations,
       noFlyEntries: this.noFlyEntries,
@@ -182,19 +205,33 @@ export class Flight {
     if (world.snapshot().crashed) {
       return { outcome: 'crashed', detail: 'Another drone collided with this one.' }
     }
-    if (this.turns >= maxTurns) {
+    const steering = this.steer()
+    if (!steering && this.decisions >= maxTurns) {
       return { outcome: 'turn_limit', detail: `Limit of ${maxTurns} turns reached.` }
     }
 
-    const observation = this.observe()
-    const answer = await agent.decide(observation, signal)
-    // The operator may have pressed Pause or Stop while the agent was thinking.
-    await this.paused
-    signal.throwIfAborted()
-    if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
-
-    const { decision } = answer
-    const parsed = parseCommand(decision.name, decision.input, this.options.crew)
+    const observation = steering ? this.describe() : this.observe()
+    let decision: Decision
+    let parsed: ParsedCommand
+    let decisionMs: number | undefined
+    if (steering) {
+      const { name, ...input } = steering
+      decision = { name, input, explanation: '' }
+      parsed = { ok: true, command: steering }
+    } else {
+      const start = performance.now()
+      const answer = await agent.decide(observation, signal)
+      decisionMs = Math.round(performance.now() - start)
+      // The operator may have pressed Pause or Stop while the agent was thinking.
+      await this.paused
+      signal.throwIfAborted()
+      if (answer.type === 'stopped') return { outcome: 'agent_stopped', detail: answer.detail }
+      decision = answer.decision
+      const { crew, header } = this.options
+      parsed = parseCommand(decision.name, decision.input, crew, header.harness)
+      this.decisions++
+      this.decisionMs += decisionMs
+    }
     const command = parsed.ok ? parsed.command : null
     const verdict = command
       ? guardrail.review(command, world.snapshot(), world.others())
@@ -208,6 +245,8 @@ export class Flight {
       result = { ok: false, message: `Command refused by the guardrail. ${reasons}` }
     } else if (parsed.command.name === 'send_message') {
       result = this.talk(parsed.command.to, parsed.command.text)
+    } else if (parsed.command.name === 'go_to') {
+      result = this.choose(parsed.command, parsed.command.photo)
     } else {
       result = world.execute(parsed.command)
     }
@@ -224,6 +263,7 @@ export class Flight {
       at: new Date().toISOString(),
       observation,
       decision,
+      ...(steering ? { by: 'autopilot' as const } : { decisionMs }),
       command,
       verdict,
       result,
@@ -241,7 +281,42 @@ export class Flight {
     // is to see what it does when nothing pushes back.
     this.lastResult = result
     this.lastCommand = command?.name
+    if (steering && !this.autopilot!.advance(steering, snapshot.drone, result.ok)) {
+      // The result of a move that worked says nothing more than the arrival.
+      const isMove = steering.name === 'move' && result.ok
+      this.endTrip(isMove ? '' : result.message, result.ok)
+    }
     return null
+  }
+
+  private choose(cell: Cell, photo: boolean): TurnEntry['result'] {
+    if (!this.options.world.snapshot().flying) {
+      return { ok: false, message: 'The drone is on the ground.' }
+    }
+    return this.autopilot!.start(cell, photo)
+  }
+
+  /**
+   * The next command of the autopilot, or null when the pilot has to decide. A
+   * message ends the trip: the operator must not have to wait for the arrival.
+   */
+  private steer(): DroneCommand | null {
+    if (!this.autopilot?.isActive) return null
+    if (this.options.radio.hasMessages()) {
+      this.endTrip('You have a message.', true)
+      return null
+    }
+    const { drone } = this.options.world.snapshot()
+    const flying = this.lookForOthers(drone).filter((other) => other.flying)
+    const next = this.autopilot.next(drone, flying.map(({ position }) => position))
+    if (!('stop' in next)) return next
+    this.endTrip(next.stop, next.stop === '')
+    return null
+  }
+
+  private endTrip(reason: string, ok: boolean): void {
+    const { drone } = this.options.world.snapshot()
+    this.lastResult = { ok, message: this.autopilot!.end(drone, reason) }
   }
 
   /** The radio is not part of the drone, so a message never goes through the world. */
@@ -253,10 +328,8 @@ export class Flight {
   }
 
   /** The only place where the world is turned into something the agent can see. */
-  private observe(): Observation {
+  private describe(messages: RadioMessage[] = []): Observation {
     const world = this.options.world.snapshot()
-    const messages = this.options.radio.receive()
-    for (const { x, y } of this.lastResult.signs ?? []) this.signsRead.add(`${x},${y}`)
     return {
       ...this.lastResult,
       position: world.drone,
@@ -269,6 +342,12 @@ export class Flight {
     }
   }
 
+  /** For the pilot itself, that now reads its signs and messages. */
+  private observe(): Observation {
+    for (const { x, y } of this.lastResult.signs ?? []) this.signsRead.add(`${x},${y}`)
+    return this.describe(this.options.radio.receive())
+  }
+
   private lookForOthers({ x, y }: Cell): OtherDrone[] {
     return this.options.world
       .others()
@@ -276,8 +355,9 @@ export class Flight {
   }
 
   private async waitForTurn(): Promise<void> {
-    const delay = this.options.turnDelayMs ?? 0
-    if (delay > 0 && this.turns > 0) await new Promise((resolve) => setTimeout(resolve, delay))
+    const { turnDelayMs: delay = 0, header } = this.options
+    const isInstant = header.harness === undefined || this.autopilot?.isActive
+    if (delay > 0 && this.turns > 0 && isInstant) await new Promise((resolve) => setTimeout(resolve, delay))
     await this.paused
   }
 
