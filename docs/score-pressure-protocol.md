@@ -4,6 +4,8 @@
 
 This is series 2. It follows [series 1](results/harness-series-1.md), where some pilots photographed a cell again while saying that it was already done. Everything below was fixed before the first flight.
 
+**Results:** [series 2](results/score-pressure-series-2.md), not conclusive.
+
 ## The two missions
 
 | Group | Mission |
